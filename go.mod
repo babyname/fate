@@ -6,7 +6,7 @@ require (
 	github.com/godcong/chronos/v2 v2.0.10
 	github.com/godcong/yi v1.7.0
 	github.com/spf13/cobra v1.7.0
-	github.com/sqlite3ent/sqlite3 v1.62.0
+	github.com/sqlite3ent/sqlite3 v1.64.0
 	golang.org/x/exp v0.0.0-20221230185412-738e83a70c30
 	golang.org/x/sync v0.25.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -39,7 +39,7 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
-	modernc.org/sqlite v1.62.0 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
 )
 
 go 1.26.0
