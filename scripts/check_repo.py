@@ -494,6 +494,26 @@ def check_v4y_conduct() -> None:
            passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
 
 
+def check_v4y_gateway() -> None:
+    """G-07/R-10/R-11: three adapters agree and GET routes stay read-only."""
+    test_proc = subprocess.run(["go", "test", "./gateway/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: gateway adapter tests (G-07/R-10/R-11)",
+           test_proc.returncode == 0,
+           test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+    e2e = subprocess.run(["go", "run", "./cmd/entrycheck"], cwd=ROOT,
+                         capture_output=True, text=True)
+    passed = False
+    if e2e.returncode == 0:
+        try:
+            payload = json.loads(e2e.stdout)
+            passed = bool(payload.get("passes"))
+        except ValueError:
+            passed = False
+    record("v4y: three-entry same-input acceptance (R-10)",
+           passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
+
+
 def check_v4y_asset() -> None:
     """G-04: the L1 asset must pass its manifest checksum and fill-rate gate."""
     if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
@@ -669,6 +689,21 @@ def self_test() -> int:
         if not ok:
             FAILURES += 1
 
+        # G-07 GET route control: mutating call fires, read-only response does not.
+        gdir = t / "gateway" / "local"
+        gdir.mkdir(parents=True, exist_ok=True)
+        gfile = gdir / "probe.go"
+        gfile.write_text('package local\nimport "net/http"\nfunc h(w http.ResponseWriter) { _ = "GET"; s.Put() }\n',
+                         encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        gfile.write_text('package local\nimport "net/http"\nfunc h(w http.ResponseWriter) { _ = "GET"; w.WriteHeader(200) }\n',
+                         encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  GET route read-only control")
+        if not ok:
+            FAILURES += 1
+
     print(f"== self-test: {'PASS' if FAILURES == 0 else 'FAIL'} ({FAILURES} failures) ==")
     return 1 if FAILURES else 0
 
@@ -719,6 +754,7 @@ def main() -> int:
         check_v4y_asset()
         check_v4y_kernel()
         check_v4y_conduct()
+        check_v4y_gateway()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
