@@ -77,15 +77,19 @@
 
 ## 📸 界面预览
 
-> 💡 **提示**：Web 界面运行在 `http://localhost:18080`，启动服务器后即可访问。
+> 💡 **提示**：Web 界面运行在 `http://127.0.0.1:18080`，启动服务器后自动打开。
 
 | 首页 | 命名结果 |
 |------|----------|
-| ![首页](docs/screenshots/home.png) | ![结果](docs/screenshots/results.png) |
+| ![首页](screenshots/home.png) | ![结果](screenshots/results.png) |
 
 | 候选名册（表格） | 候选名册（卡片） |
 |------------------|-------------------|
-| ![表格](docs/screenshots/table.png) | ![卡片](docs/screenshots/cards.png) |
+| ![表格](screenshots/table.png) | ![卡片](screenshots/cards.png) |
+
+| 详情：命理与生肖喜忌 | 详情：评分与周易 |
+|----------------------|------------------|
+| ![命理与生肖](screenshots/detail.png) | ![评分与周易](screenshots/detail-zhouyi.png) |
 
 ---
 
@@ -106,13 +110,12 @@ cd fate
 # 下载依赖
 go mod download
 
-# 初始化数据库（必需）
-go run ./cmd/dbinit
-
-# 启动 Web 服务
+# 启动 Web 服务（首次启动会自动从内嵌字库初始化本地数据库）
 go run ./cmd/server
-# 访问 http://localhost:18080
+# 自动打开 http://127.0.0.1:18080；-no-browser 可关闭自动打开
 ```
+
+> `cmd/dbinit` 仅用于生成发布用的 `fate.db.gz`，日常运行无需手动执行。
 
 ### CLI 命令行
 
@@ -183,7 +186,7 @@ go build -o fate ./cmd/console
 
 ## 🔌 Web API
 
-启动服务器后可用（全部在 `/api/v1` 下，`go run ./cmd/server` 默认监听 `:18080`）：
+启动服务器后可用（全部在 `/api/v1` 下，`go run ./cmd/server` 默认监听 `127.0.0.1:18080`）：
 
 | Method | Endpoint | 说明 |
 |--------|----------|------|
@@ -257,7 +260,7 @@ func main() {
 
     engine, err := fate.New(config.DefaultConfig())
     if err != nil {
-        log.Fatalf("init fate (run 'go run ./cmd/dbinit' first): %v", err)
+        log.Fatalf("init fate (ensure a local database is available): %v", err)
     }
 
     // nil Filter 会自动使用 fate.DefaultFilterOption()（有界，与 Web 表单一致）；
@@ -445,8 +448,8 @@ go run ./cmd/server
 
 # 构建生产版本
 cd web && bun run build    # 前端构建 → resources/static/
-go build -o fate ./cmd/console    # CLI 工具
-go build -o fate-server ./cmd/server  # 服务器（含嵌入式前端）
+go build -o fate ./cmd/server     # Web 主程序（含嵌入式前端，release 主二进制）
+go build -o fate-cli ./cmd/console  # CLI 工具
 
 # 运行测试
 go test ./...

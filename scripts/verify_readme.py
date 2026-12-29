@@ -34,7 +34,7 @@ def free_port() -> int:
 
 
 def wait_ready(base: str, proc: subprocess.Popen) -> None:
-    for _ in range(80):
+    for _ in range(300):
         if proc.poll() is not None:
             raise RuntimeError(f"server exited early rc={proc.returncode}")
         try:
@@ -65,7 +65,7 @@ def main() -> int:
     binary = Path(tempfile.gettempdir()) / "fate-readme-server.exe"
     subprocess.run(["go", "build", "-o", str(binary), "./cmd/server"],
                    cwd=str(ROOT), check=True, capture_output=True, text=True)
-    proc = subprocess.Popen([str(binary), "-addr", base.removeprefix("http://")],
+    proc = subprocess.Popen([str(binary), "-addr", base.removeprefix("http://"), "-no-browser"],
                             cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         wait_ready(base, proc)
@@ -106,14 +106,23 @@ def main() -> int:
           and all(n in notes for n in SHOTS),
           {"zh": zh_imgs, "en": en_imgs, "notes_lists_all": all(n in notes for n in SHOTS)})
 
-    required = ("v4.4.0", "zodiac-taboo-1", "两位小数", "计分", "参考",
-                "/api/v1/*", "goldenctl", "capture-screenshots.mjs")
-    required_en = ("v4.4.0", "zodiac-taboo-1", "/api/v1/*", "goldenctl", "capture-screenshots.mjs")
-    check("README content matches v4.4.0 capabilities and contracts",
+    required = ("双击", "自动打开", "http://127.0.0.1:18080", "两位小数", "计分", "参考", "Releases")
+    required_en = ("Double-click", "http://127.0.0.1:18080", "latest release")
+    forbidden = ("结果固定与可复现", "goldenctl", "capture-screenshots.mjs",
+                 "cmd/dbinit", "go run", "v4.3.0")
+    zh_bad = [k for k in forbidden if k in zh]
+    en_bad = [k for k in forbidden if k in en]
+    check("README is user-facing: one-click flow, no developer commands",
           all(k in zh for k in required) and all(k in en for k in required_en)
-          and "v4.3.0" not in zh and "v4.3.0" not in en,
+          and not zh_bad and not en_bad,
           {"zh_missing": [k for k in required if k not in zh],
-           "en_missing": [k for k in required_en if k not in en]})
+           "en_missing": [k for k in required_en if k not in en],
+           "zh_forbidden": zh_bad, "en_forbidden": en_bad})
+
+    goreleaser = (ROOT / ".goreleaser.yml").read_text(encoding="utf-8")
+    check("release binary is the Web server",
+          "id: fate\n    main: ./cmd/server\n    binary: fate" in goreleaser,
+          {"primary_build": "cmd/server"})
 
     # 4. Staged repository gate (contracts, version, static bundles, BOM, format).
     gate = subprocess.run([sys.executable, "scripts/check_repo.py", "--staged"],

@@ -34,7 +34,7 @@ def build_server() -> Path:
 
 
 def wait_ready(base: str, proc: subprocess.Popen) -> None:
-    for _ in range(80):
+    for _ in range(300):
         if proc.poll() is not None:
             raise RuntimeError(f"server exited early rc={proc.returncode}")
         try:
@@ -66,7 +66,7 @@ def get(base: str, path: str) -> dict:
 def main() -> int:
     base = f"http://127.0.0.1:{free_port()}"
     binary = build_server()
-    proc = subprocess.Popen([str(binary), "-addr", base.removeprefix("http://")],
+    proc = subprocess.Popen([str(binary), "-addr", base.removeprefix("http://"), "-no-browser"],
                             cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     checks = []
 

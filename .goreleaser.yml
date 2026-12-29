@@ -8,8 +8,11 @@ before:
 
 builds:
   - id: fate
-    main: ./cmd/console
+    main: ./cmd/server
     binary: fate
+  - id: fate-cli
+    main: ./cmd/console
+    binary: fate-cli
     env:
       # The sqlite driver (github.com/sqlite3ent/sqlite3 -> modernc.org/sqlite)
       # is pure Go. Enabling CGO makes GoReleaser cross-compile runtime/cgo for
