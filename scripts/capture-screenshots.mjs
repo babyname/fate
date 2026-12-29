@@ -10,7 +10,7 @@
  * Environment overrides: FATE_BASE, CHROME_PATH, CDP_PORT, FATE_SURNAME,
  * FATE_BORN, FATE_SEX.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -274,7 +274,7 @@ async function main() {
     ws.close();
     console.log('screenshot capture complete');
   } finally {
-    chrome.kill('SIGKILL');
+    spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' });
   }
 }
 

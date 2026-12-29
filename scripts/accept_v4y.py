@@ -167,6 +167,10 @@ def main() -> int:
         "poetry-origin citations", [sys.executable, "scripts/verify_poetry_origin.py"],
         "poetry-origin-acceptance.json",
         lambda d: d.get("passes") is True and len(d.get("checks", [])) >= 5))
+    results.append(run_json_file(
+        "real user-flow three issues", [sys.executable, "scripts/verify_user_three_issues.py"],
+        "user-three-issues-acceptance.json",
+        lambda d: d.get("passes") is True and len(d.get("checks", {})) >= 5))
     results.append(run_json(
         "same-name external links",
         [sys.executable, "scripts/check_same_name_links.py",

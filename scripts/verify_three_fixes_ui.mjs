@@ -6,7 +6,7 @@
  *
  * Usage: node scripts/verify_three_fixes_ui.mjs <taskId> <out.json> [screenshotDir]
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -93,7 +93,7 @@ try {
 
   await send('Page.navigate', { url: `${BASE}/results/${TASK}` });
   const progressSeen = await waitFor(() => evaluate(
-    "document.body.innerText.includes('正在生成名字') && document.body.innerText.includes('首批') && document.querySelectorAll('button.glass-card-hover h3').length > 0"
+    "document.body.innerText.includes('正在生成名字') && document.body.innerText.includes('已展示') && document.querySelectorAll('button.glass-card-hover').length > 0"
   ), 'streaming progress banner with first batch', 15000);
   const previewCards = await evaluate(
     "document.querySelectorAll('button.glass-card-hover').length"
@@ -158,7 +158,7 @@ try {
     return true;
   })()`);
   await waitFor(() => evaluate(
-    "document.querySelector('[role=\"dialog\"]')?.textContent.includes('官方查询入口')"
+    "document.querySelector('[role=\"dialog\"]')?.textContent.includes('官方入口')"
   ), 'same-name dialog', 10000);
   const sameNameLinks = await evaluate(
     "[...document.querySelectorAll('[role=\"dialog\"] a[href^=\"https://\"]')].map(a => ({ text: a.textContent.trim(), href: a.href }))"
@@ -193,5 +193,5 @@ try {
   ws.close();
   if (!report.passes) process.exitCode = 1;
 } finally {
-  chrome.kill('SIGKILL');
+  spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' });
 }

@@ -1,6 +1,6 @@
 // Real-browser DOM verification of the detail modal fixes.
 // Usage: node scripts/verify_detail_ui.mjs <taskId>
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,7 @@ for (let i = 0; i < 60; i++) {
   } catch {}
   await sleep(200);
 }
-if (!wsUrl) { console.log('CDP_UNAVAILABLE'); proc.kill(); process.exit(1); }
+if (!wsUrl) { console.log('CDP_UNAVAILABLE'); spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); process.exit(1); }
 
 const ws = new WebSocket(wsUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -101,6 +101,8 @@ const domRaw = await send('Runtime.evaluate', {
   return {
     heading: text(dialog.querySelector('h2, [role="heading"]')),
     poetryCardPresent: Boolean(byHeading('诗词出处')),
+    poetryCardHasCitation: Boolean(byHeading('诗词出处')?.closest('div.glass-card')
+      ?.querySelector('p.font-serif')?.textContent?.trim()),
     baziHasZodiac: bazi.includes('生肖:'),
     zodiacCardPresent: Boolean(zodiac),
     zodiacCardText: text(zodiac),
@@ -131,7 +133,7 @@ const dom = domRaw.result?.result?.value;
 
 const checks = {
   detailModalOpened: clicked === 'CLICKED' && !(dom && dom.error),
-  noEmptyPoetryCard: dom.poetryCardPresent === false,
+  noEmptyPoetryCard: dom.poetryCardPresent === false || dom.poetryCardHasCitation === true,
   zodiacSeparatedFromBazi: dom.baziHasZodiac === false && dom.zodiacCardPresent === true,
   zhouyiComplete: dom.zhouyiHasBen && dom.zhouyiHasBian && dom.zhouyiHasYaoCi && dom.zhouyiHasDaXiang,
   meaningCollapsible: dom.meaningHasExpand === true,
@@ -160,5 +162,5 @@ if (shotBottom.result?.data) {
 }
 console.log(JSON.stringify(result));
 ws.close();
-proc.kill();
+spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
 process.exit(result.passes ? 0 : 1);

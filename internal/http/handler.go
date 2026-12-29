@@ -538,7 +538,7 @@ func (h *Handler) handleNames(w http.ResponseWriter, r *http.Request) {
 	pageSize := 20
 	if s := r.URL.Query().Get("size"); s != "" {
 		fmt.Sscanf(s, "%d", &pageSize)
-		if pageSize <= 0 || pageSize > 100 {
+		if pageSize <= 0 || pageSize > 200 {
 			pageSize = 20
 		}
 	}

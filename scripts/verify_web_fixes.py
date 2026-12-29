@@ -130,10 +130,12 @@ def main() -> int:
         check("name_detail matches ZhouYi fields",
               (nr.get("zhou_yi") or {}).get("dong_yao_ci") == zy.get("dong_yao_ci"),
               {"equal": (nr.get("zhou_yi") or {}).get("dong_yao_ci") == zy.get("dong_yao_ci")})
-        has_origin = bool((nr.get("char1") or {}).get("poetry_origin") or
-                          (nr.get("char2") or {}).get("poetry_origin"))
-        check("poetry origin data is absent in current asset (BUG-004 fact)", not has_origin,
-              {"has_poetry": nr.get("has_poetry"), "poetry_origin_present": has_origin})
+        origins = [c.get("poetry_origin") for c in (nr.get("char1") or {}, nr.get("char2") or {})
+                   if c.get("poetry_origin")]
+        check("poetry origin data is populated (BUG-004 fixed)",
+              bool(origins) and all(all(o.get(k) for k in ("title", "author", "dynasty", "sentence"))
+                                    for o in origins),
+              {"has_poetry": nr.get("has_poetry"), "origins": origins})
         featured = get(base, f"/api/v1/names?task_id={tid}&page=1&size=7&start=0").get("names") or []
         catalogue = get(base, f"/api/v1/names?task_id={tid}&page=1&size=20&start=7").get("names") or []
         explore = get(base, f"/api/v1/explore?task_id={tid}&count=20").get("names") or []
