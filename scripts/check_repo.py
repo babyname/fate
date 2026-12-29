@@ -22,6 +22,7 @@ Exit code 0 = PASS, 1 = at least one FAIL, 2 = usage/environment error.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -465,12 +466,32 @@ def check_v4y_kernel() -> None:
     """G-01/G-02/G-03/G-05/G-06: kernel purity, golden determinism and bounds."""
     ast_proc = subprocess.run(["go", "run", "./scripts/astcheck"], cwd=ROOT,
                               capture_output=True, text=True)
-    record("v4y: kernel AST purity (G-01/G-02/G-03)", ast_proc.returncode == 0,
+    record("v4y: kernel and conduct AST purity (G-01/G-02/G-03/G-07)", ast_proc.returncode == 0,
            ast_proc.stdout.strip()[:300] or ast_proc.stderr.strip()[:300])
     test_proc = subprocess.run(["go", "test", "./kernel/..."], cwd=ROOT,
                                capture_output=True, text=True)
     record("v4y: kernel golden determinism and bounds (G-05/G-06)",
            test_proc.returncode == 0, test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+
+
+def check_v4y_conduct() -> None:
+    """G-01/G-02/G-05/G-07: conduct purity, bounded browsing and idempotent reads."""
+    test_proc = subprocess.run(["go", "test", "./conduct/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: conduct bounded browsing and store tests (G-05/G-07)",
+           test_proc.returncode == 0,
+           test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+    e2e = subprocess.run(["go", "run", "./cmd/conductctl"], cwd=ROOT,
+                         capture_output=True, text=True)
+    passed = False
+    if e2e.returncode == 0:
+        try:
+            payload = json.loads(e2e.stdout)
+            passed = bool(payload.get("passes"))
+        except ValueError:
+            passed = False
+    record("v4y: conduct end-to-end acceptance report (G-05/G-07)",
+           passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
 
 
 def check_v4y_asset() -> None:
@@ -632,6 +653,22 @@ def self_test() -> int:
         if not ok:
             FAILURES += 1
 
+        # Conduct purity and read-only browsing control (G-01/G-07).
+        cdir = t / "conduct"
+        cdir.mkdir(parents=True, exist_ok=True)
+        cfile = cdir / "probe.go"
+        wfile = cdir / "window.go"
+        cfile.write_text('package conduct\nimport "time"\nvar global = 1\n', encoding="utf-8")
+        wfile.write_text('package conduct\nimport "sync"\nfunc f() { var s struct{ Put func() }; s.Put() }\n', encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        cfile.write_text('package conduct\nimport "fmt"\nconst Answer = 1\n', encoding="utf-8")
+        wfile.write_text('package conduct\nfunc f() {}\n', encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  conduct purity and read-only browsing control")
+        if not ok:
+            FAILURES += 1
+
     print(f"== self-test: {'PASS' if FAILURES == 0 else 'FAIL'} ({FAILURES} failures) ==")
     return 1 if FAILURES else 0
 
@@ -681,6 +718,7 @@ def main() -> int:
         check_v4y_process(tracked() + untracked())
         check_v4y_asset()
         check_v4y_kernel()
+        check_v4y_conduct()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
