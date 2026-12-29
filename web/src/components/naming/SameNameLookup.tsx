@@ -139,15 +139,16 @@ function SameNameLookupForm({ fullName, initialSource }: { fullName?: string; in
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">{service.agency} · {service.instructions}</p>
+        <p className="text-xs text-muted-foreground">官方站点由第三方维护，可能因地区网络或访问策略拒绝连接；若打开失败，可切换「查询范围」至其他地区入口或稍后重试。</p>
       </div>
       {value && <SameNameRecordForm key={JSON.stringify([value, source])} name={value} source={source} />}
       <a
-        href="https://www.ris.gov.tw/documents/data/5/2/112namestat.pdf"
+        href="https://www.ris.gov.tw/documents/html/5/2/popudata-quart-pub.html"
         target="_blank"
         rel="noopener noreferrer"
         className="inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
-        中国台湾地区姓名统计（历史榜单）
+        中国台湾地区姓名统计（官方目录）
         <ExternalLink className="h-3 w-3" aria-hidden="true" />
       </a>
     </div>

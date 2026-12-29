@@ -146,6 +146,11 @@ def main() -> int:
         and d.get("repeated_identical") is True and not d.get("failed_checks")))
     results.append(golden_drift_control())
     results.append(approve_guard_control())
+    results.append(run_json(
+        "same-name external links",
+        [sys.executable, "scripts/check_same_name_links.py",
+         "--out", "tests/acceptance/v4.4.0/evidence/same-name-links-probe.json"],
+        "same-name-links.json", lambda d: d.get("passes") is True and len(d.get("links", [])) == 4))
 
     for name in ("gate-self-test.log", "gate-full.log", "gate-ci.log"):
         if not (EV / name).is_file() or (EV / name).stat().st_size == 0:
