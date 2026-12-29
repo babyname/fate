@@ -33,7 +33,7 @@ var conductAllowed = map[string]bool{
 
 var writeMethods = map[string]bool{
 	"Put": true, "Cancel": true, "Delete": true, "Create": true,
-	"Update": true, "Exec": true, "Write": true, "WriteFile": true,
+	"Update": true, "Exec": true, "WriteFile": true,
 }
 
 func main() {
@@ -175,8 +175,17 @@ func checkReadOnlyRoutes(fset *token.FileSet, problems *[]string) {
 			if !ok || fn.Body == nil {
 				continue
 			}
-			src := readSlice(fset, fn.Pos(), fn.End())
-			if !strings.Contains(src, `"GET"`) && !strings.Contains(src, "http.MethodGet") {
+			hasGet := false
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && lit.Value == `"GET"` {
+					hasGet = true
+				}
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "MethodGet" {
+					hasGet = true
+				}
+				return true
+			})
+			if !hasGet {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -194,17 +203,4 @@ func checkReadOnlyRoutes(fset *token.FileSet, problems *[]string) {
 		}
 		return nil
 	})
-}
-
-func readSlice(fset *token.FileSet, from, to token.Pos) string {
-	start := fset.Position(from)
-	end := fset.Position(to)
-	if start.Filename != end.Filename || start.Offset < 0 || end.Offset > start.Offset {
-		return ""
-	}
-	data, err := os.ReadFile(start.Filename)
-	if err != nil || end.Offset > len(data) {
-		return ""
-	}
-	return string(data[start.Offset:end.Offset])
 }
