@@ -81,3 +81,25 @@ func (v *LexiconView) ByElement(element string) []string {
 func (v *LexiconView) Admissible() []string {
 	return append([]string(nil), v.admissible...)
 }
+
+// Restrict returns a derived read-only view whose admissible set is limited to
+// the given glyphs. The source view, its version and all record lookups are
+// preserved; only the admissible set narrows.
+func (v *LexiconView) Restrict(glyphs []string) *LexiconView {
+	keep := make(map[string]bool, len(glyphs))
+	for _, g := range glyphs {
+		keep[g] = true
+	}
+	derived := &LexiconView{
+		version:   v.version,
+		entries:   v.entries,
+		byModern:  v.byModern,
+		byElement: v.byElement,
+	}
+	for _, g := range v.admissible {
+		if keep[g] {
+			derived.admissible = append(derived.admissible, g)
+		}
+	}
+	return derived
+}
