@@ -474,7 +474,7 @@ V4Y_BUILD_TARGETS = (
     ("darwin", "amd64"), ("darwin", "arm64"),
     ("windows", "amd64"),
 )
-V4Y_COPY_DIRS = ("asset/", "kernel/", "conduct/", "gateway/")
+V4Y_COPY_DIRS = ("asset/", "kernel/", "conduct/", "gateway/", "golden/", "cmd/goldenctl/")
 V4Y_COPY_FILES = (
     "AGENTS.md", "docs/requirements/V4Y_REQUIREMENTS.md",
     "docs/design/V4Y_DESIGN.md", "docs/design/V4Y_DEPENDENCY_LAYERS.md",
@@ -493,7 +493,9 @@ V4Y_REQUIRED_EVIDENCE = (
     "asset-test.log", "assetctl-gate.json", "kernel-test.log",
     "conduct-test.log", "conduct-e2e.json",
     "gateway-test.log", "gateway-e2e.json",
-    "cross-build.json", "gate-full.log", "gate-self-test.log", "gate-ci.log",
+    "cross-build.json", "golden-verify.json", "golden-drift-control.json",
+    "golden-approve-guard.json",
+    "gate-full.log", "gate-self-test.log", "gate-ci.log",
     "bug-001-close.json",
     *(f"stage-gates/I{i}.json" for i in range(7)),
 )
@@ -805,6 +807,44 @@ def check_v4y_acceptance() -> None:
     record("v4y: acceptance JSON evidence valid (G-10)", not bad, "; ".join(bad))
 
 
+def golden_manifest_bad(base: str = str(ROOT / "golden" / "testdata")) -> list[str]:
+    """Result-fixity gate: every frozen snapshot must match its SHA-256."""
+    p = Path(base) / "GOLDEN.sha256.json"
+    if not p.is_file():
+        return ["GOLDEN.sha256.json"]
+    try:
+        m = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return ["GOLDEN.sha256.json:invalid-json"]
+    bad: list[str] = []
+    for name, want in (m.get("snapshots") or {}).items():
+        target = Path(base) / name
+        if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != want:
+            bad.append(name)
+    return bad
+
+
+def check_v4y_golden() -> None:
+    """Result fixity (R-04/R-13/R-16): frozen 1000 results + dependency cases."""
+    proc = subprocess.run(["go", "run", "./cmd/goldenctl", "-mode", "verify"],
+                          cwd=ROOT, capture_output=True, text=True)
+    ok = False
+    detail = proc.stderr.strip()[:300] or f"rc={proc.returncode}"
+    try:
+        payload = json.loads(proc.stdout)
+        ok = (proc.returncode == 0 and payload.get("passes") is True
+              and payload.get("entries") == 1000
+              and payload.get("repeated_identical") is True
+              and payload.get("authoritative_checks", 0) >= 23
+              and not payload.get("failed_checks") and not payload.get("diffs"))
+        if not ok:
+            detail = "; ".join(payload.get("failed_checks", []) + payload.get("diffs", []))[:300]
+    except ValueError:
+        pass
+    record("v4y: frozen 1000 results and dependency cases (R-04/R-13/R-16)",
+           ok and not golden_manifest_bad(), detail)
+
+
 def check_v4y_cross_build() -> None:
     """I6: release matrix and CGO_ENABLED=0 cross-builds agree."""
     goreleaser = read(".goreleaser.yml")
@@ -977,6 +1017,23 @@ def self_test() -> int:
         if not ok:
             FAILURES += 1
 
+        # Result-fixity control: one flipped byte in the frozen snapshot fires.
+        frep = ROOT / "golden" / "testdata"
+        if (frep / "GOLDEN.sha256.json").is_file():
+            import shutil
+            fdir = t / "golden"
+            shutil.copytree(frep, fdir)
+            clean = not golden_manifest_bad(str(fdir))
+            snap = fdir / "candidates-1000.golden.json"
+            raw = bytearray(snap.read_bytes())
+            raw[0] ^= 1
+            snap.write_bytes(bytes(raw))
+            fired = bool(golden_manifest_bad(str(fdir)))
+            ok = clean and fired
+            print(f"  {'PASS' if ok else 'FAIL'}  frozen result drift control")
+            if not ok:
+                FAILURES += 1
+
     # C-0..C-6 confirmation gate: skipping confirmation fires, awaiting stops cleanly.
     skip_errs = stage_gate_errors(
         {"I5": {"status": "awaiting_confirmation"}},
@@ -1049,6 +1106,7 @@ def main() -> int:
         check_v4y_stage_gates()
         check_v4y_dependencies()
         check_v4y_region_wording()
+        check_v4y_golden()
         check_v4y_cross_build()
         check_v4y_acceptance()
         check_acceptance_assets()

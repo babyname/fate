@@ -44,20 +44,12 @@ func TestEvaluateDeterministicGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	gp := filepath.Join("testdata", "golden.json")
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll("testdata", 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(gp, got, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	want, err := os.ReadFile(gp)
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatalf("deterministic golden mismatch\ngot:\n%s\nwant:\n%s", got, want)
+		t.Fatal("deterministic golden mismatch; evaluate drift and use cmd/goldenctl approve to update baseline explicitly")
 	}
 	// Repeated evaluation must be byte-identical.
 	again, err := Evaluate(fixedProfile(), view, spec.DefaultSpecification())

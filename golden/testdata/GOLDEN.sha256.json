@@ -1,0 +1,19 @@
+{
+  "version": "v4.4.0",
+  "asset_version": "lexicon-golden-1000-1",
+  "inputs": {
+    "birth": "1995-08-15T10:30:00+08:00",
+    "favored_elements": "水,木",
+    "max_evaluations": "1560",
+    "surname": "林",
+    "top_k": "1000"
+  },
+  "dependencies": {
+    "github.com/godcong/chronos/v2": "v2.0.10",
+    "github.com/godcong/yi": "v1.7.0"
+  },
+  "snapshots": {
+    "candidates-1000.golden.json": "bf9396ef893c6863957b7f461ed4e66155f1bce63946bc14b86063347e2ca6dd",
+    "dependencies.golden.json": "ea8f200d322a41f89214ee3aec28597fa7b0052e4b20d6b58f60bbcfa2db3982"
+  }
+}

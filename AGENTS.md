@@ -47,6 +47,7 @@
 | 候选表 | `fate.ExcellentTable` 是指针别名，内部含 `sync.RWMutex`，**禁止按值复制**（`go vet` copylock 门禁） |
 | 探索取尽 | `/api/v1/explore` 的 `names` 恒为 JSON 数组；耗尽返回 `[]`，不得是 `null` |
 | 地区表述 | 中国台湾地区 / 中国香港 / 中国澳门，不得省略国家前缀 |
+| 结果固定 | `golden/testdata/GOLDEN.sha256.json` 冻结 1000 条候选与自研依赖包权威用例；`cmd/goldenctl -mode verify` 逐字节比对，不一致即 FAIL 并输出差异评估；禁止静默覆盖基线，更新须带评估理由与审批文件 |
 
 ## 3. 实现约束
 
@@ -73,6 +74,7 @@
 | `python scripts/check_repo.py --staged` | pre-commit 暂存区门禁 |
 | `python scripts/check_repo.py --ci` | CI 门禁（含最近一次提交范围与提交信息） |
 | `python scripts/check_repo.py --self-test` | 检测器必中反例 + 必不中反例，证明门禁没有假阴性 |
+| `go run ./cmd/goldenctl -mode verify` | 结果固定与依赖正确性回归：1000 条候选逐字节一致 + chronos/yi 权威用例 |
 | `bash scripts/verify-release.sh` | 发布级回归：Go / tsc / 前端构建 / 8 个 HTTP 端点真实响应 |
 | `bash scripts/verify-examples.sh` | 5 个示例真实运行 + HTTP wire 证据 |
 | `bash scripts/verify-release-assets.sh` | 已发布 Release 的 API / 资产 / sha256 / workflow / GoReleaser 配置 |

@@ -227,3 +227,20 @@ book, err := engine.Run(ctx, fate.RunRequest{Surname: "...", BornAt: "...", Sex:
 | 跳跃阻断 | `scripts/check_repo.py::check_v4y_stage_gates` | 存在 I(n+1) 报告或实现制品而 I(n) 无批准记录即 FAIL；未确认阶段须有 git-bug 未关闭缺陷 |
 
 **禁止跳跃**：未完成 I0/I1 不得进入实现；未通过对应门禁不得宣称阶段完成；未获用户确认不得进入下一阶段。缺陷唯一载体为 git-bug，建号与回读按 `scripts/bug_create.py` 执行。
+
+### 9.2 结果固定与依赖正确性验证（R-04 / R-13 / R-16）
+
+「结果固定」指同一输入与资产版本下，生成结果逐字节不变；任何代码、资产或自研依赖包变更导致结果变化，均视为待评估漂移，不得静默接受。
+
+| 项 | 冻结口径 |
+|---|---|
+| 固定输入 | 姓氏「林」、生日 `1995-08-15T10:30:00+08:00`（由依赖包显式派生年柱地支与四柱，不读系统时钟）、偏好五行 `水,木` |
+| 只读资产 | `golden/testdata/lexicon-1000.json`，40 字，清单版本 `lexicon-golden-1000-1`，经 G-04 校验 |
+| 评估规格 | 笔画 `[1,64]`、`TopK=1000`、`MaxEvaluations=1560`，产出 1000 条完整候选与分项账本 |
+| 结果快照 | `golden/testdata/candidates-1000.golden.json` |
+| 依赖正确性 | `golden/testdata/dependencies.golden.json`：春节公历日期（2020–2027）、四柱、立春生肖分界、节气、64 卦序与权威卦名、八卦五行、定种子起卦 |
+| 指纹清单 | `golden/testdata/GOLDEN.sha256.json`：快照 SHA-256、输入指纹、依赖锁定版本 |
+
+判据由 `cmd/goldenctl -mode verify` 与 `scripts/check_repo.py::check_v4y_golden` 执行：23 项权威值断言、同输入双次运行逐字节一致、快照与清单 SHA-256 逐字节一致、依赖版本未漂移；任一失败输出结构化差异报告 `golden-verify.json` 且退出码非 0。
+
+**差异评估与基线更新**：禁止自动覆盖（无 `UPDATE_GOLDEN` 环境变量入口）。首次冻结使用 `-mode freeze`；已冻结基线需变更时，必须先评估差异原因，再以 `-mode approve -reason <评估结论> -approval <审批 JSON>` 提交含 `decision`、`reviewer`、`reason`、`target_sha256` 的审批文件，否则工具拒绝更新。验收脚本内置「篡改一字节必失败」与「无审批禁止更新」两个必中反例。
