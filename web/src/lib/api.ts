@@ -42,18 +42,20 @@ export const api = {
     return request(`/result?task_id=${taskId}`);
   },
 
-  getNames(taskId: string, page: number = 1, size: number = 20): Promise<NamesResponse> {
+  getNames(taskId: string, page: number = 1, size: number = 20, start: number = 0): Promise<NamesResponse> {
     const params = new URLSearchParams();
     params.set('task_id', taskId);
     params.set('page', String(page));
     params.set('size', String(size));
+    if (start > 0) params.set('start', String(start));
     return request(`/names?${params.toString()}`);
   },
 
-  explore(taskId: string, count?: number, hasPoetry?: boolean, wuxing?: string): Promise<ExploreResponse> {
+  explore(taskId: string, count?: number, offset?: number, hasPoetry?: boolean, wuxing?: string): Promise<ExploreResponse> {
     const params = new URLSearchParams();
     params.set('task_id', taskId);
     if (count) params.set('count', String(count));
+    if (offset) params.set('offset', String(offset));
     if (hasPoetry) params.set('has_poetry', 'true');
     if (wuxing) params.set('wuxing', wuxing);
     return request(`/explore?${params.toString()}`);

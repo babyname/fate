@@ -16,6 +16,7 @@ export interface GenerateResponse {
   top3?: NameResult[]
   top10?: ExcellentEntry[]
   total?: number
+  batch?: number
   cached?: boolean
 }
 
@@ -23,11 +24,15 @@ export interface TaskStatusResponse {
   task_id: string
   state: string
   total?: number
+  batch?: number
+  ready?: boolean
   error?: string
 }
 
 export interface TaskResultResponse {
   task_id: string
+  state?: string
+  batch?: number
   top_names: NameResult[]
   top3: NameResult[]
   top10: ExcellentEntry[]
@@ -36,9 +41,13 @@ export interface TaskResultResponse {
 
 export interface ExploreResponse {
   task_id: string
+  state?: string
   names: ExcellentEntry[]
   shown_count: number
   total: number
+  offset?: number
+  has_more?: boolean
+  catalogue_limit?: number
 }
 
 export interface NameDetailResponse {
@@ -177,9 +186,13 @@ export interface ExcellentEntry {
 
 export interface NamesResponse {
   task_id: string
+  state?: string
+  batch?: number
   names: NameResult[]
   page: number
   size: number
+  start?: number
   total: number
+  catalogue_limit?: number
 }
 

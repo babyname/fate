@@ -119,6 +119,11 @@ def main() -> int:
                 wait_ready(base2, proc2)
                 first = post(base2, "/api/v1/generate", BODY)
                 tid = first["task_id"]
+                for _ in range(900):
+                    st = get(base2, "/api/v1/status?task_id=" + tid)
+                    if st.get("state") == "done":
+                        break
+                    time.sleep(0.2)
                 q = urllib.parse.urlencode({"task_id": tid, "page": 1, "size": 10})
                 names = get(base2, "/api/v1/names?" + q).get("names") or []
                 seeded = len(names) == 10 and all(n["score"] > 0 for n in names)

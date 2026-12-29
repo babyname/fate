@@ -170,15 +170,15 @@ async function main() {
     // 3. Results page: featured names, more recommendations, shortlist entry.
     await cdp.navigate(`${BASE}/results/${taskId}`);
     await cdp.waitForExpression(
-      "document.body.innerText.includes('精选好名') && document.querySelectorAll('table tbody tr').length > 0",
-      'results table rendering',
-      45000,
+      "document.body.innerText.includes('精选好名') && !document.body.innerText.includes('正在生成名字') && document.querySelectorAll('table tbody tr').length >= 20",
+      'completed results table rendering',
+      60000,
     );
     await cdp.screenshot('results.png');
 
     // 4. Candidate table with pagination and five-grid luck.
     await cdp.evaluate(`(() => {
-      const h = [...document.querySelectorAll('h3')].find((x) => x.textContent.trim() === '候选名册');
+      const h = [...document.querySelectorAll('h3')].find((x) => x.textContent.trim().startsWith('候选名册'));
       if (!h) throw new Error('shortlist heading not found');
       window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 96);
       return true;
@@ -200,7 +200,7 @@ async function main() {
       15000,
     );
     await cdp.evaluate(`(() => {
-      const h = [...document.querySelectorAll('h3')].find((x) => x.textContent.trim() === '候选名册');
+      const h = [...document.querySelectorAll('h3')].find((x) => x.textContent.trim().startsWith('候选名册'));
       if (!h) throw new Error('shortlist heading not found');
       window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 96);
       return true;
@@ -274,11 +274,11 @@ async function main() {
     ws.close();
     console.log('screenshot capture complete');
   } finally {
-    chrome.kill();
+    chrome.kill('SIGKILL');
   }
 }
 
 main().catch((err) => {
   console.error(err);
-  process.exitCode = 1;
+  process.exit(1);
 });

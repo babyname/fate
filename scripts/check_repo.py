@@ -859,7 +859,8 @@ def same_name_links_bad(source: set[str], report: dict) -> list[str]:
     if report.get("passes") is not True:
         return ["report passes is not true"]
     rows = report.get("links") or []
-    reported = {r.get("url") for r in rows if isinstance(r, dict) and r.get("pass") is True}
+    reported = {r.get("url") for r in rows if isinstance(r, dict) and r.get("pass") is True
+                and r.get("browser_pass") is True}
     bad = ["unverified link: " + u for u in sorted(source - reported)]
     bad += ["stale link in report: " + u for u in sorted(reported - source)]
     return bad
@@ -963,7 +964,7 @@ def self_test() -> int:
         ("G-11 unverified same-name link",
          lambda s: bool(same_name_links_bad(
              {s},
-             {"passes": True, "links": [{"url": "https://ywtb.mps.gov.cn/", "pass": True}]})),
+             {"passes": True, "links": [{"url": "https://ywtb.mps.gov.cn/", "pass": True, "browser_pass": True}]})),
          "https://example.invalid/dead-link", "https://ywtb.mps.gov.cn/"),
     ]
     print("== detector self-test (positive control must fire, negative must not) ==")

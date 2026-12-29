@@ -10,6 +10,7 @@ link fails with a non-zero exit code.
 import argparse
 import json
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -24,8 +25,11 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 TIMEOUT = 12
 MAX_BYTES = 2 * 1024 * 1024  # 2 MiB: a browser landing page must not be a huge download.
+# Keyword checks for JS-rendered portals are enforced by the real-browser probe
+# (scripts/probe_same_name_browser.mjs), not by the raw HTTP HTML body.
 KEYWORDS = {
-    "ywtb.mps.gov.cn": ("查询同名人数",),
+    "ywtb.mps.gov.cn": (),
+    "wsgaj.chutianyun.gov.cn": (),
     "ythpt.jsga.gov.cn": ("同名查询",),
     "msjw.gat.shandong.gov.cn": ("重名查询",),
     "www.ris.gov.tw": ("姓名統計", "全國姓名統計分析"),
@@ -91,14 +95,37 @@ def main() -> int:
     ap.add_argument("--out", default="tests/acceptance/v4.4.0/evidence/same-name-links.json")
     args = ap.parse_args()
     rows = [probe(u) for u in extract_links()]
+
+    # HTTP 200 does not prove Chrome can open the page (ERR_CONNECTION_CLOSED,
+    # TLS/ALPN mismatch, JS error pages). Require a real-browser probe as well.
+    browser_out = ROOT / "tests/acceptance/v4.4.0/evidence/same-name-browser-probe.json"
+    browser = subprocess.run(
+        ["node", "scripts/probe_same_name_browser.mjs", str(browser_out)],
+        cwd=ROOT, capture_output=True, text=True, timeout=180,
+    )
+    print(browser.stdout.strip(), file=sys.stderr)
+    if browser.returncode != 0 or not browser_out.is_file():
+        print(f"real-browser link probe failed: {browser.stderr.strip()}", file=sys.stderr)
+        browser_rows = []
+    else:
+        browser_rows = json.loads(browser_out.read_text(encoding="utf-8")).get("links", [])
+    by_url = {r["url"]: r for r in browser_rows}
+    for r in rows:
+        br = by_url.get(r["url"])
+        r["browser_pass"] = bool(br and br.get("pass"))
+        r["browser_title"] = br.get("title", "") if br else ""
+        r["browser_error_page"] = br.get("errorPage", True) if br else True
+        r["pass"] = r["pass"] and r["browser_pass"]
+
     report = {"passes": bool(rows) and all(r["pass"] for r in rows),
-              "timeout_s": TIMEOUT, "max_bytes": MAX_BYTES, "links": rows}
+              "timeout_s": TIMEOUT, "max_bytes": MAX_BYTES, "links": rows,
+              "browser_probe": str(browser_out.relative_to(ROOT))}
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for r in rows:
         print(f"{'PASS' if r['pass'] else 'FAIL'} {r['status']} {r['bytes']}B "
-              f"{r['elapsed_s']}s {r['url']} {r['error']}", file=sys.stderr)
+              f"{r['elapsed_s']}s http={r['browser_pass']} {r['url']} {r['error']}", file=sys.stderr)
     print(json.dumps(report, ensure_ascii=False))
     return 0 if report["passes"] else 1
 

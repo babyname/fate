@@ -92,22 +92,32 @@ func (f *fateImpl) Generate(ctx context.Context, req GenerateRequest) (*Generate
 	}
 
 	// 4. Convert internal CharMap to public CharInfo type.
+	return wrapInternalResult(result), nil
+}
+
+func wrapInternalResult(result *namesvc.GenerateResult) *GenerateResult {
 	charMap := make(map[string]CharInfo, len(result.CharMap))
 	for ch, c := range result.CharMap {
 		charMap[ch] = charInfoFromCharacter(c)
 	}
-
 	return &GenerateResult{
 		TopNames:       result.TopNames,
 		ExcellentTable: result.ExcellentTable,
 		CharMap:        charMap,
 		FateData:       result.FateData,
 		catalogue:      result,
-	}, nil
+	}
 }
 
 // StreamBatch is delivered during streaming generation.
-type StreamBatch = namesvc.StreamBatch
+type StreamBatch struct {
+	TopResults []NameResult
+	Total      int
+	IsFinal    bool
+	// Result is set only on the final batch (IsFinal=true) and carries the
+	// complete GenerateResult, matching Generate's return value.
+	Result *GenerateResult
+}
 
 // GenerateStream runs the pipeline in parallel, sending batches of top results
 // via onBatch as workers complete. The last call always has IsFinal=true.
@@ -122,15 +132,21 @@ func (f *fateImpl) GenerateStream(ctx context.Context, req GenerateRequest, onBa
 
 	pipe := namesvc.NewPipeline(f.db)
 
-	// Wrap the public onBatch to convert internal StreamBatch to public type.
-	// Since StreamBatch is a type alias, no conversion is needed.
 	return pipe.GenerateStream(ctx, namesvc.GenerateRequest{
 		LastName: lastName,
 		Born:     req.Born,
 		Sex:      naming.Sex(req.Sex),
 		Filter:   flt,
 	}, func(batch namesvc.StreamBatch) {
-		onBatch(batch)
+		public := StreamBatch{
+			TopResults: batch.TopResults,
+			Total:      batch.Total,
+			IsFinal:    batch.IsFinal,
+		}
+		if batch.Result != nil {
+			public.Result = wrapInternalResult(batch.Result)
+		}
+		onBatch(public)
 	})
 }
 
