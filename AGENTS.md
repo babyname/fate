@@ -12,9 +12,21 @@
 
 向第 5 层文档追加内容前先问：这条规则能不能写成 `check_repo.py` 的一个断言？能就写进门禁，不要再加一份会腐烂的散文。
 
+## 0.1 需求 → 设计 → 实现（v4.y）
+
+- 版本序列连续：当前 `4.3.1`，下一个次版本为 `v4.y`（v4.4.0 系列），不跳主版本。
+- `docs/requirements/V4Y_REQUIREMENTS.md` 是**唯一设计输入**；设计与实现只引用需求编号，不取既有实现的结构、路径、命名或字段作为参考。
+- 设计契约见 `docs/design/V4Y_DESIGN.md`；自研第三方包分层维护见 `docs/design/V4Y_DEPENDENCY_LAYERS.md`。
+- 串行执行「需求 → 设计 → 实现 → 自动化验收 → 门禁 → 发布」；新增门禁断言必须配 `--self-test` 必中/必不中反例。
+
 ## 1. 流程
 
-- 分支：`main` 唯一源。开工先对齐 `origin/main`；交付 = 本地 main 提交 + 普通 push。禁止 force push、禁止改写已发布 tag。
+- 分支策略：`feature/<scope>-<slug>` → `develop` → `main`。
+  - `main`：唯一可发布分支，受保护，仅接受来自 `develop` 的合并；版本 tag 只打在 `main`。禁止直接向 `main` 提交。
+  - `develop`：集成分支。每次合入前运行 `python scripts/check_repo.py --ci` 与可复现自动化验收，全绿方可合并。
+  - `feature/*`：从 `develop` 切出，按需求编号或实现阶段单支推进；合并前先对齐 `origin/develop`。
+  - `hotfix/*`：从 `main` 切出，修复后同时合回 `main` 与 `develop`。
+  - 禁止 force push、禁止改写已发布 tag。
 - 提交信息：`<type>(<scope>): <subject>`，**英文**、**LF**（`git config core.autocrlf input`）。禁止 `--no-verify`。门禁以 `1f0cfa3` 为生效点，历史消息只统计不阻断。
 - 验收：任何代码改动必须自带可复现自动化验收，捕获真实退出码 / 状态码 / 响应体 / 日志并落盘 `tests/acceptance/<version>/evidence/`。**不把验收甩给人工点测**。
 - 发布：push `v*` tag 触发 `release.yml`；`prepare-db` 生成 DB 包，GoReleaser 构建二进制，`changelog.use: github-native` 自动生成 notes。禁止手写 release body、禁止人工 curated notes 文件。

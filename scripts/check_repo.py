@@ -310,11 +310,11 @@ def is_crawler_path(path: str) -> bool:
 
 
 def has_parent_replace(gomod: str) -> bool:
-    """qiming depends on fate through a public interface, not ../fate.
+    """No sibling-directory replace in go.mod.
 
-    A replace pointing at a parent/sibling directory couples the two repos
-    and breaks independent clone/build. Only tagged versions are allowed in a
-    committed go.mod.
+    A replace pointing at a parent/sibling directory couples independent
+    repositories and breaks standalone clone/build. Only tagged versions are
+    allowed in a committed go.mod.
     """
     return bool(re.search(r"(?m)^\s*replace\s+\S+\s*=>\s*\.\./", gomod))
 
@@ -341,11 +341,11 @@ def imports_cgo_sqlite(source: str) -> bool:
 
 
 def check_architecture() -> None:
-    """Structural guard for the CE/EE + data-source separation.
+    """Structural guard for repository and data-flow boundaries.
 
-    Three invariants, all derived from the data-flow direction:
-    data sources produce data; fate consumes it; qiming depends on fate via
-    public interfaces. None of these may be expressed in the CE repo.
+    Invariants derived from the one-way data flow: data sources produce data;
+    this repository only consumes it via //go:embed. No data-production or
+    sibling-directory coupling may be expressed here.
     """
     # Data production scripts were migrated to the datasources repo (2026-11-23).
     # fate only consumes data via //go:embed; no crawler/import tool may live here.
@@ -442,6 +442,67 @@ def check_commits(rng: str | None) -> None:
 
 
 # --------------------------------------------------------------------------
+# v4.y process gate: requirements as sole input, zero legacy reference
+# --------------------------------------------------------------------------
+V4Y_CONCEPT_RE = re.compile(
+    r"(?i)(?:\bEE\b|\bCE/EE\b|qiming|paywall|entitlement|\u4ed8\u8d39|\u6536\u8d39"
+    r"|\u4f1a\u5458|\u6743\u76ca\u95e8\u7981|\u8f6f\u4ef6\u6388\u6743)")
+V4Y_LEGACY_RE = re.compile(
+    r"(?i)(?:internal/|ent/|resources/character\.json|/api/v1/|FilterOption"
+    r"|ExcellentTable|has_poetry|ScienceStroke|KangxiStroke|fate_test\.db)")
+V4Y_TEXT_SUFFIXES = (".md", ".go", ".py", ".sh", ".ts", ".tsx", ".json", ".yml", ".yaml")
+
+
+def has_v4y_concept(text: str) -> bool:
+    return bool(V4Y_CONCEPT_RE.search(text))
+
+
+def has_v4y_legacy_ref(text: str) -> bool:
+    return bool(V4Y_LEGACY_RE.search(text))
+
+
+def check_v4y_process(files: list[str]) -> None:
+    """Enforce the v4.y process contract on text files.
+
+    1. Public repository holds zero cross-boundary concepts.
+    2. Design documents reference no legacy implementation structure.
+    3. Design documents trace every requirement R-01..R-16.
+    """
+    bad_concept: list[str] = []
+    bad_design: list[str] = []
+    traced: set[str] = set()
+    design_docs: list[str] = []
+    for f in files:
+        if not f.endswith(V4Y_TEXT_SUFFIXES):
+            continue
+        if (f.startswith(".workbuddy/") or f.startswith("resources/static/")
+                or is_evidence_path(f) or f == "scripts/check_repo.py"):
+            continue
+        data = read_bytes(f)
+        if not data or has_bom(data):
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if has_v4y_concept(text):
+            bad_concept.append(f)
+        if f.startswith("docs/design/"):
+            design_docs.append(f)
+            if has_v4y_legacy_ref(text):
+                bad_design.append(f)
+            traced |= {"R-" + m for m in re.findall(r"\bR-(0[1-9]|1[0-6])\b", text)}
+    record("v4y: zero cross-boundary concepts in public repo",
+           not bad_concept, "; ".join(bad_concept[:8]))
+    record("v4y: design has zero legacy-implementation references",
+           not bad_design, "; ".join(bad_design[:8]))
+    if design_docs:
+        missing = sorted(f"R-{i:02d}" for i in range(1, 17) if f"R-{i:02d}" not in traced)
+        record("v4y: design traces all R-01..R-16 requirements",
+               not missing, "; ".join(missing))
+
+
+# --------------------------------------------------------------------------
 # Positive/negative controls -- a detector that cannot fire is a false gate
 # --------------------------------------------------------------------------
 def self_test() -> int:
@@ -493,6 +554,10 @@ def self_test() -> int:
          "resources/character.sqlite3", "resources/character.json"),
         ("evidence dir flagged", is_evidence_path,
          "tests\\acceptance\\v4.3.0\\evidence\\x.body", "tests/acceptance/v4.3.0/report.md"),
+        ("v4y cross-boundary concept", has_v4y_concept,
+         "\u8be5\u529f\u80fd\u9700\u8981\u4ed8\u8d39\u89e3\u9501", "Evaluate(Profile, LexiconView, Specification)"),
+        ("v4y legacy implementation ref", has_v4y_legacy_ref,
+         "see internal/rating/rating.go and /api/v1/", "see docs/requirements/V4Y_REQUIREMENTS.md"),
     ]
     print("== detector self-test (positive control must fire, negative must not) ==")
     for name, fn, positive, negative in cases:  # type: ignore[misc]
@@ -565,6 +630,7 @@ def main() -> int:
         check_contracts()
         check_architecture()
         check_versions()
+        check_v4y_process(files)
     else:
         check_pollution(tracked() + untracked(), "tracked+untracked")
         check_evidence_untracked()
@@ -572,6 +638,7 @@ def main() -> int:
         check_contracts()
         check_architecture()
         check_versions()
+        check_v4y_process(tracked() + untracked())
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
