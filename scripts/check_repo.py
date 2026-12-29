@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -463,6 +464,99 @@ def has_v4y_legacy_ref(text: str) -> bool:
     return bool(V4Y_LEGACY_RE.search(text))
 
 
+# I6 release gates: G-08 / G-09 / G-10 and CGO_ENABLED=0 cross-builds.
+V4Y_CORE_LOCK = {
+    "github.com/godcong/chronos/v2": "v2.0.10",
+    "github.com/godcong/yi": "v1.7.0",
+}
+V4Y_BUILD_TARGETS = (
+    ("linux", "amd64"), ("linux", "arm64"),
+    ("darwin", "amd64"), ("darwin", "arm64"),
+    ("windows", "amd64"),
+)
+V4Y_COPY_DIRS = ("asset/", "kernel/", "conduct/", "gateway/")
+V4Y_COPY_FILES = (
+    "AGENTS.md", "docs/requirements/V4Y_REQUIREMENTS.md",
+    "docs/design/V4Y_DESIGN.md", "docs/design/V4Y_DEPENDENCY_LAYERS.md",
+    "cmd/assetctl/main.go", "cmd/conductctl/main.go",
+    "cmd/entrycheck/main.go", "cmd/namebook/main.go", "cmd/local/main.go",
+)
+V4Y_REGION_ALLOWED = (
+    "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a", "\u4e2d\u56fd\u9999\u6e2f", "\u4e2d\u56fd\u6fb3\u95e8",
+    "Taiwan, China", "Hong Kong, China", "Macao, China",
+)
+V4Y_REGION_BARE = re.compile(
+    r"(?<!\u4e2d\u56fd)(?:\u53f0\u6e7e|\u9999\u6e2f|\u6fb3\u95e8)"
+    r"|(?<!China )\b(?:Taiwan|Hong Kong|Macao)\b", re.I)
+V4Y_EVIDENCE = "tests/acceptance/v4.4.0/evidence/"
+V4Y_REQUIRED_EVIDENCE = (
+    "asset-test.log", "assetctl-gate.json", "kernel-test.log",
+    "conduct-test.log", "conduct-e2e.json",
+    "gateway-test.log", "gateway-e2e.json",
+    "cross-build.json", "gate-full.log", "gate-self-test.log", "gate-ci.log",
+    "bug-001-close.json",
+    *(f"stage-gates/I{i}.json" for i in range(7)),
+)
+
+
+def has_bare_region(text: str) -> bool:
+    """G-09: bare region mention without the country prefix."""
+    cleaned = text
+    for allowed in V4Y_REGION_ALLOWED:
+        cleaned = cleaned.replace(allowed, "")
+    return bool(V4Y_REGION_BARE.search(cleaned))
+
+
+def core_version_bad(gomod: str, matrix: str) -> list[str]:
+    """G-08: L0-CORE versions are tagged semver and agree with the matrix."""
+    bad: list[str] = []
+    for mod, want in V4Y_CORE_LOCK.items():
+        if not re.search(r"(?m)^\s*" + re.escape(mod) + r"\s+" + re.escape(want) + r"\s*$", gomod):
+            bad.append(f"go.mod:{mod}!={want}")
+        row = next((ln for ln in matrix.splitlines() if ln.startswith("| `" + mod + "`")), "")
+        if want not in row:
+            bad.append(f"matrix:{mod}!={want}")
+    return bad
+
+
+def forbidden_layer_imports(files: list[str]) -> list[str]:
+    """G-08: L2/L3 never import offline data-production packages."""
+    bad: list[str] = []
+    pat = re.compile(r'"github\.com/(?:babyname|godcong)/(?:datasources|excavator)')
+    for f in files:
+        if f.startswith(("kernel/", "conduct/")) and pat.search(read(f)):
+            bad.append(f)
+    return bad
+
+
+def evidence_missing(base: str = V4Y_EVIDENCE) -> list[str]:
+    """G-10: every required acceptance artifact exists and is non-empty."""
+    return [name for name in V4Y_REQUIRED_EVIDENCE
+            if not (ROOT / base / name).is_file() or (ROOT / base / name).stat().st_size == 0]
+
+
+def release_build_targets(goreleaser: str) -> set[tuple[str, str]]:
+    """Parse GOOS/GOARCH pairs declared by .goreleaser.yml, minus ignores."""
+    goos = set(re.findall(r"(?m)^\s+- (linux|darwin|windows)\s*$", goreleaser))
+    goarch = set(re.findall(r"(?m)^\s+- (amd64|arm64)\s*$", goreleaser))
+    ignore_win_arm64 = bool(re.search(
+        r"(?m)^\s+- goos: windows\s*\n\s+goarch: arm64\s*$", goreleaser))
+    return {(o, a) for o in goos for a in goarch
+            if not (ignore_win_arm64 and o == "windows" and a == "arm64")}
+
+
+def cross_build_failures(targets: tuple[tuple[str, str], ...] = V4Y_BUILD_TARGETS) -> list[str]:
+    """I6: CGO_ENABLED=0 builds succeed for every release target."""
+    bad: list[str] = []
+    for goos, goarch in targets:
+        env = dict(os.environ, CGO_ENABLED="0", GOOS=goos, GOARCH=goarch)
+        proc = subprocess.run(["go", "build", "./..."], cwd=ROOT, env=env,
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            bad.append(f"{goos}/{goarch}: rc={proc.returncode} {proc.stderr.strip()[:120]}")
+    return bad
+
+
 def check_v4y_kernel() -> None:
     """G-01/G-02/G-03/G-05/G-06: kernel purity, golden determinism and bounds."""
     ast_proc = subprocess.run(["go", "run", "./scripts/astcheck"], cwd=ROOT,
@@ -657,6 +751,63 @@ def check_v4y_process(files: list[str]) -> None:
                not missing, "; ".join(missing))
 
 
+def check_v4y_dependencies() -> None:
+    """G-08: L0-CORE versions locked, no sibling replace, no data-tool import."""
+    gomod = read("go.mod")
+    bad = core_version_bad(gomod, read("docs/design/V4Y_DEPENDENCY_LAYERS.md"))
+    replace_bad = has_parent_replace(gomod)
+    record("v4y: L0-CORE tagged versions match matrix (G-08)",
+           not bad and not replace_bad, "; ".join(bad) + ("; parent replace" if replace_bad else ""))
+    imports = forbidden_layer_imports(tracked() + untracked())
+    record("v4y: L2/L3 free of data-production imports (G-08)", not imports, "; ".join(imports))
+
+
+def check_v4y_region_wording() -> None:
+    """G-09: v4.y copy and contracts use full national prefixes."""
+    all_files = tracked() + untracked()
+    files = [f for f in all_files
+             if f.startswith(V4Y_COPY_DIRS) and f.endswith(V4Y_TEXT_SUFFIXES)]
+    files += [f for f in V4Y_COPY_FILES if (ROOT / f).is_file()]
+    bad = [f for f in sorted(set(files)) if has_bare_region(read(f))]
+    record("v4y: region wording uses full national prefix (G-09)", not bad, "; ".join(bad))
+
+
+def check_v4y_acceptance() -> None:
+    """G-10: v4.4.0 acceptance evidence is complete and parseable."""
+    missing = evidence_missing()
+    record("v4y: v4.4.0 acceptance evidence complete (G-10)", not missing, "; ".join(missing))
+    bad: list[str] = []
+    for name in V4Y_REQUIRED_EVIDENCE:
+        if not name.endswith(".json"):
+            continue
+        p = ROOT / V4Y_EVIDENCE / name
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            bad.append(f"{name}: invalid json ({exc})")
+            continue
+        if isinstance(data, dict) and "passes" in data and data["passes"] is not True:
+            bad.append(f"{name}: passes is not true")
+        if name == "cross-build.json" and len(data.get("targets", [])) != len(V4Y_BUILD_TARGETS):
+            bad.append(f"{name}: target count mismatch")
+    record("v4y: acceptance JSON evidence valid (G-10)", not bad, "; ".join(bad))
+
+
+def check_v4y_cross_build() -> None:
+    """I6: release matrix and CGO_ENABLED=0 cross-builds agree."""
+    goreleaser = read(".goreleaser.yml")
+    declared = release_build_targets(goreleaser)
+    want = set(V4Y_BUILD_TARGETS)
+    cgo_off = "CGO_ENABLED=0" in goreleaser
+    record("v4y: release cross-build matrix matches (I6)",
+           cgo_off and declared == want,
+           f"CGO_ENABLED=0={cgo_off}; declared={sorted(declared)}")
+    bad = cross_build_failures()
+    record("v4y: CGO_ENABLED=0 cross-builds pass (I6)", not bad, "; ".join(bad))
+
+
 # --------------------------------------------------------------------------
 # Positive/negative controls -- a detector that cannot fire is a false gate
 # --------------------------------------------------------------------------
@@ -713,6 +864,18 @@ def self_test() -> int:
          "\u8be5\u529f\u80fd\u9700\u8981\u4ed8\u8d39\u89e3\u9501", "Evaluate(Profile, LexiconView, Specification)"),
         ("v4y legacy implementation ref", has_v4y_legacy_ref,
          "see internal/rating/rating.go and /api/v1/", "see docs/requirements/V4Y_REQUIREMENTS.md"),
+        ("G-08 core version mismatch",
+         lambda s: bool(core_version_bad(s, read("docs/design/V4Y_DEPENDENCY_LAYERS.md"))),
+         read("go.mod").replace("github.com/godcong/yi v1.7.0", "github.com/godcong/yi v1.6.0"),
+         read("go.mod")),
+        ("G-09 bare region mention", has_bare_region,
+         "\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1", "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1"),
+        ("G-10 evidence completeness", lambda b: bool(evidence_missing(b)),
+         "tests/acceptance/v4.4.0/evidence-absent", "tests/acceptance/v4.4.0/evidence"),
+        ("I6 release target matrix",
+         lambda s: release_build_targets(s) != set(V4Y_BUILD_TARGETS),
+         read(".goreleaser.yml").replace("      - goos: windows\n        goarch: arm64\n", ""),
+         read(".goreleaser.yml")),
     ]
     print("== detector self-test (positive control must fire, negative must not) ==")
     for name, fn, positive, negative in cases:  # type: ignore[misc]
@@ -848,7 +1011,7 @@ def main() -> int:
         check_contracts()
         check_architecture()
         check_versions()
-        check_v4y_process(files)
+        check_v4y_process(tracked() + untracked())
     else:
         check_pollution(tracked() + untracked(), "tracked+untracked")
         check_evidence_untracked()
@@ -862,6 +1025,10 @@ def main() -> int:
         check_v4y_conduct()
         check_v4y_gateway()
         check_v4y_stage_gates()
+        check_v4y_dependencies()
+        check_v4y_region_wording()
+        check_v4y_cross_build()
+        check_v4y_acceptance()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 
+	"github.com/babyname/fate/v4"
 	"github.com/babyname/fate/v4/asset"
 	"github.com/babyname/fate/v4/conduct"
 	"github.com/babyname/fate/v4/gateway/cli"
@@ -104,7 +105,7 @@ func execute(assetPath, manifestPath string) (report, error) {
 
 	// Local HTTP adapter: in-process loopback handler, no external network.
 	srv, err := local.NewServer(engine, local.Config{
-		ProgramVersion: "v4.3.1",
+		ProgramVersion: fate.Version,
 		Clock:          func() int64 { return 0 },
 	})
 	if err != nil {
