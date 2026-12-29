@@ -190,11 +190,11 @@ go build -o fate ./cmd/console
 
 | Method | Endpoint | 说明 |
 |--------|----------|------|
-| `POST` | `/api/v1/generate` | 同步生成，返回 `task_id`、`state`、`total` |
-| `GET` | `/api/v1/status` | 查询任务状态（`?task_id=`） |
-| `GET` | `/api/v1/result` | 精选好名：`top_names`、`top3`、`top10`、`total` |
-| `GET` | `/api/v1/names` | 完整候选名册分页（`?page=`、`?size=`），返回全局排名和候选总数 |
-| `GET` | `/api/v1/explore` | 探索更多（`?count=`，可加 `has_poetry=true`、`wuxing=`） |
+| `POST` | `/api/v1/generate` | 异步创建生成任务，立即返回 `task_id`、`state=computing`；后台用 `GenerateStream` 分批产出 |
+| `GET` | `/api/v1/status` | 查询任务状态（`?task_id=`），返回 `state`、`total`、`batch`、`ready` |
+| `GET` | `/api/v1/result` | 精选好名：`top_names`、`top3`、`top10`、`total`、`state`；计算中返回首批预览 |
+| `GET` | `/api/v1/names` | 候选名册分页（`?page=`、`?size=`、`?start=`），默认取排名前 1000，`start=7` 跳过精选/更多 |
+| `GET` | `/api/v1/explore` | 探索更多（`?count=`、`?offset=`，可加 `has_poetry=true`、`wuxing=`），来自排名 1001 之后、与候选名册零重叠的稳定分区 |
 | `GET` | `/api/v1/name_detail` | 名字详细分析（`?char1=`、`?char2=`，可带 `task_id`） |
 | `GET` | `/api/v1/characters` | 汉字查询（`?char=`） |
 | `GET` | `/` | 嵌入式 Web UI；其它非 API 路径回退到 `index.html` |
@@ -216,21 +216,22 @@ curl -X POST http://localhost:18080/api/v1/generate \
   }'
 ```
 
-响应：
+响应（异步，约 0.05s 内返回）：
 
 ```json
-{"state":"done","task_id":"1794682052714840300","total":10000}
+{"state":"computing","task_id":"1794682052714840300","total":0,"batch":0,"cached":false}
 ```
 
-后续请求沿用 `task_id`：
+后续请求沿用 `task_id`，轮询 `/status` 至 `state=done`，期间 `/result` 与 `/names` 返回首批预览供页面渐进插入；完整候选名册（前 1000 名，不含精选前 7 名）与探索池（第 1001 名起）按排名稳定分区、零重叠：
 
 ```bash
+curl "http://localhost:18080/api/v1/status?task_id=<task_id>"
 curl "http://localhost:18080/api/v1/result?task_id=<task_id>"
-curl "http://localhost:18080/api/v1/names?task_id=<task_id>&page=1&size=20"
-curl "http://localhost:18080/api/v1/explore?task_id=<task_id>&count=6"
+curl "http://localhost:18080/api/v1/names?task_id=<task_id>&page=1&size=20&start=7"
+curl "http://localhost:18080/api/v1/explore?task_id=<task_id>&count=6&offset=0"
 ```
 
-> 契约要点：`avoid_chars` / `require_chars` 是**逗号分隔字符串**（不是 JSON 数组）；`born` 格式为 `YYYY/MM/DD HH:MM`；`explore` 的 `names` 恒为 JSON 数组，取尽时返回 `[]` 而非 `null`；`generate` 是同步的，`state` 直接为 `done`。
+> 契约要点：`avoid_chars` / `require_chars` 是**逗号分隔字符串**（不是 JSON 数组）；`born` 格式为 `YYYY/MM/DD HH:MM`；`explore` 的 `names` 恒为 JSON 数组，取尽时返回 `[]` 而非 `null`；同一请求指纹在 `computing` 与 `done` 两阶段均复用同一 `task_id`，不同请求可并行计算。
 
 ---
 

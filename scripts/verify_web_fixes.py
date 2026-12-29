@@ -63,6 +63,18 @@ def get(base: str, path: str) -> dict:
         return json.load(resp)
 
 
+def wait_done(base: str, task_id: str, timeout: float = 180) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = get(base, f"/api/v1/status?task_id={task_id}")
+        if status.get("state") == "done":
+            return status
+        if status.get("state") == "failed":
+            raise RuntimeError(status.get("error") or "generation failed")
+        time.sleep(0.2)
+    raise TimeoutError("generation did not finish")
+
+
 def main() -> int:
     base = f"http://127.0.0.1:{free_port()}"
     binary = build_server()
@@ -77,22 +89,23 @@ def main() -> int:
         wait_ready(base, proc)
         t1, first = post(base, "/api/v1/generate", BODY)
         t2, second = post(base, "/api/v1/generate", BODY)
-        check("first generation computes", first.get("cached") is False and t1 > 1,
+        check("first generation returns computing task immediately",
+              first.get("cached") is False and first.get("state") == "computing" and t1 < 2,
               {"elapsed_s": t1, "cached": first.get("cached"), "task_id": first.get("task_id"),
-               "total": first.get("total")})
-        check("repeat generation hits cache", second.get("cached") is True and t2 < 1.0,
-              {"elapsed_s": t2, "cached": second.get("cached"), "task_id": second.get("task_id"),
-               "speedup": round(t1 / max(t2, 0.001), 1)})
-        check("cached generation returns identical task and total",
-              first.get("task_id") == second.get("task_id") and first.get("total") == second.get("total"),
-              {"first": first.get("task_id"), "second": second.get("task_id"),
-               "total": first.get("total")})
+               "state": first.get("state")})
+        check("repeat generation reuses in-flight task",
+              second.get("cached") is True and second.get("task_id") == first.get("task_id") and t2 < 1.0,
+              {"elapsed_s": t2, "cached": second.get("cached"), "task_id": second.get("task_id")})
         t3, other = post(base, "/api/v1/generate", dict(BODY, poetry_mode=2))
         check("different request bypasses cache",
               other.get("cached") is False and other.get("task_id") != first.get("task_id"),
               {"elapsed_s": t3, "cached": other.get("cached"), "task_id": other.get("task_id")})
 
         tid = first["task_id"]
+        done = wait_done(base, tid)
+        check("completed generation yields full candidate table",
+              done.get("total") == 10000 and done.get("batch", 0) >= 2,
+              {"total": done.get("total"), "batch": done.get("batch")})
         page = get(base, f"/api/v1/names?task_id={tid}&page=1&size=20")
         names = page.get("names") or []
         check("names endpoint returns scored candidates", len(names) >= 20, {"count": len(names)})
@@ -121,9 +134,21 @@ def main() -> int:
                           (nr.get("char2") or {}).get("poetry_origin"))
         check("poetry origin data is absent in current asset (BUG-004 fact)", not has_origin,
               {"has_poetry": nr.get("has_poetry"), "poetry_origin_present": has_origin})
-        check("featured top-7 overlap fact (BUG-006 evidence)",
-              len({n["full_name"] for n in names[:7]}) == 7,
-              {"first_7": [n["full_name"] for n in names[:7]]})
+        featured = get(base, f"/api/v1/names?task_id={tid}&page=1&size=7&start=0").get("names") or []
+        catalogue = get(base, f"/api/v1/names?task_id={tid}&page=1&size=20&start=7").get("names") or []
+        explore = get(base, f"/api/v1/explore?task_id={tid}&count=20").get("names") or []
+        featured_names = {n["full_name"] for n in featured}
+        catalogue_names = {n["full_name"] for n in catalogue}
+        explore_names = {names[0]["surname"] + n["char1"] + n["char2"] for n in explore}
+        check("featured, catalogue and explore are disjoint (BUG-006 fixed)",
+              len(featured_names) == 7 and len(catalogue_names) == 20 and len(explore_names) == 20
+              and not (featured_names & catalogue_names)
+              and not (catalogue_names & explore_names)
+              and not (featured_names & explore_names),
+              {"featured": len(featured_names), "catalogue": len(catalogue_names),
+               "explore": len(explore_names),
+               "featured_catalogue_overlap": len(featured_names & catalogue_names),
+               "catalogue_explore_overlap": len(catalogue_names & explore_names)})
 
         ui_script = ROOT / "scripts/verify_detail_ui.mjs"
         ui_ok = False

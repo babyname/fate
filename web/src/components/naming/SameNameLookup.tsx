@@ -124,22 +124,31 @@ function SameNameLookupForm({ fullName, initialSource }: { fullName?: string; in
       </div>
       {copyStatus && <p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
       <div className="space-y-2">
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-[10rem] flex-1 flex-col gap-1.5 text-sm">
-            查询范围
-            <select value={source} onChange={(event) => setSource(event.target.value as SameNameSource)} className={selectClass}>
-              {Object.entries(sameNameSources).map(([key, item]) => <option key={key} value={key}>{item.scope}</option>)}
-            </select>
-          </label>
-          <Button asChild>
-            <a href={service.url} target="_blank" rel="noopener noreferrer">
-              打开官方查询
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </a>
-          </Button>
-        </div>
+        <label className="flex min-w-[10rem] flex-col gap-1.5 text-sm">
+          记录查询范围
+          <select value={source} onChange={(event) => setSource(event.target.value as SameNameSource)} className={selectClass}>
+            {Object.entries(sameNameSources).map(([key, item]) => <option key={key} value={key}>{item.scope}</option>)}
+          </select>
+        </label>
         <p className="text-xs text-muted-foreground">{service.agency} · {service.instructions}</p>
-        <p className="text-xs text-muted-foreground">官方站点由第三方维护，可能因地区网络或访问策略拒绝连接；若打开失败，可切换「查询范围」至其他地区入口或稍后重试。</p>
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-foreground">官方查询入口（任选其一）</p>
+          {Object.entries(sameNameSources).map(([key, item]) => (
+            <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
+              <div className="text-xs">
+                <span className="font-medium text-foreground">{item.scope}</span>
+                <span className="ml-2 text-muted-foreground">{item.agency}</span>
+              </div>
+              <Button asChild variant={key === source ? 'default' : 'outline'} size="sm">
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  打开查询
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </Button>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">官方站点由第三方维护，个别地区可能因网络策略拒绝连接；若某个入口打不开，请直接使用上方其他官方入口，或稍后重试。</p>
       </div>
       {value && <SameNameRecordForm key={JSON.stringify([value, source])} name={value} source={source} />}
       <a

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ChevronDown, ChevronUp, Loader2, BookOpen } from 'lucide-react';
+import { ChevronDown, Loader2, BookOpen } from 'lucide-react';
 import type { ExcellentEntry } from '@/types/api';
 import { useAppStore } from '@/store/app';
 import { api } from '@/lib/api';
@@ -14,10 +14,11 @@ interface ExploreSectionProps {
 export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
   const [entries, setEntries] = useState<ExcellentEntry[]>([]);
   const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [catalogueLimit, setCatalogueLimit] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState(false);
   const [poetryOnly, setPoetryOnly] = useState(false);
-  const [exhausted, setExhausted] = useState(false);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
   const setSelectedName = useAppStore((s) => s.setSelectedName);
@@ -29,14 +30,16 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
     setLoading(true);
     setError('');
     setEntries([]);
-    setExpanded(false);
-    setExhausted(false);
-    api.explore(taskId, 6, poetryOnly).then((res) => {
+    setOffset(0);
+    setHasMore(false);
+    api.explore(taskId, 6, 0, poetryOnly).then((res) => {
       if (!active) return;
       const names = res.names ?? [];
       setEntries(names);
       setTotal(res.total);
-      setExhausted(names.length === 0);
+      setOffset(names.length);
+      setHasMore(Boolean(res.has_more));
+      setCatalogueLimit(res.catalogue_limit ?? 0);
     }).catch((err) => {
       if (active) setError(err instanceof Error ? err.message : '加载名字失败，请重试');
     }).finally(() => {
@@ -45,24 +48,17 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
     return () => { active = false; };
   }, [taskId, poetryOnly, retryCount]);
 
-  const handlePoetryFilter = () => {
-    setPoetryOnly((value) => !value);
-  };
-
   const handleLoadMore = async () => {
-    if (!expanded && entries.length > 6) {
-      setExpanded(true);
-      return;
-    }
     setLoading(true);
     setError('');
     try {
-      const res = await api.explore(taskId, 20, poetryOnly);
+      const res = await api.explore(taskId, 20, offset, poetryOnly);
       const names = res.names ?? [];
       setEntries((previous) => [...previous, ...names]);
       setTotal(res.total);
-      setExhausted(names.length === 0);
-      setExpanded(true);
+      setOffset(res.offset ?? offset + names.length);
+      setHasMore(Boolean(res.has_more));
+      setCatalogueLimit(res.catalogue_limit ?? catalogueLimit);
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载名字失败，请重试');
     } finally {
@@ -80,8 +76,6 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
     }
   };
 
-  const displayEntries = expanded ? entries : entries.slice(0, 6);
-
   if (loading && entries.length === 0) {
     return (
       <div className="flex items-center justify-center py-6">
@@ -92,15 +86,18 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground">
-          探索名字
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">探索名字</h2>
+          <p className="text-xs text-muted-foreground">
+            {catalogueLimit > 0 ? `来自排名 ${catalogueLimit + 1} 之后的候选池，与候选名册完全不重复` : '与候选名册完全不重复的候选池'}
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             variant={poetryOnly ? 'celestial' : 'outline'}
             size="sm"
-            onClick={handlePoetryFilter}
+            onClick={() => setPoetryOnly((value) => !value)}
             disabled={loading}
             className="gap-1.5"
           >
@@ -131,7 +128,7 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {displayEntries.map((entry) => (
+        {entries.map((entry) => (
           <button
             key={`${entry.char1}${entry.char2}`}
             onClick={() => handleNameClick(entry)}
@@ -160,14 +157,14 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
         ))}
       </div>
 
-      {exhausted && entries.length > 0 && (
+      {!hasMore && entries.length > 0 && (
         <p role="status" className="text-center text-sm text-muted-foreground">
           本轮可探索的名字已全部展示，可返回命名结果或重新生成。
         </p>
       )}
 
-      <div className="flex justify-center gap-2">
-        {entries.length > 0 && (!exhausted || (!expanded && entries.length > 6)) && (
+      {entries.length > 0 && hasMore && (
+        <div className="flex justify-center">
           <Button
             variant="ghost"
             size="sm"
@@ -178,23 +175,11 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <>
-                {expanded ? '继续探索' : '查看更多'} <ChevronDown className="h-4 w-4" />
-              </>
+              <>继续探索 <ChevronDown className="h-4 w-4" /></>
             )}
           </Button>
-        )}
-        {expanded && entries.length > 6 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpanded(false)}
-            className="gap-1"
-          >
-            收起 <ChevronUp className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

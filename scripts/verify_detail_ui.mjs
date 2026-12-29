@@ -66,8 +66,8 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 960, dev
 await send('Page.navigate', { url: `${baseUrl}/results/${taskId}` });
 
 let ready = false;
-for (let i = 0; i < 60; i++) {
-  ready = Boolean(await evaluate(`Boolean(document.querySelector('tbody tr td span.font-serif'))`));
+for (let i = 0; i < 120; i++) {
+  ready = Boolean(await evaluate(`!document.body.innerText.includes('正在生成名字') && document.querySelectorAll('tbody tr').length >= 20`));
   if (ready) break;
   await sleep(250);
 }

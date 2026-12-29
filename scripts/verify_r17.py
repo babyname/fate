@@ -64,6 +64,18 @@ def get(base: str, path: str) -> dict:
         return json.load(resp)
 
 
+def wait_done(base: str, task_id: str, timeout: float = 180) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = get(base, f"/api/v1/status?task_id={task_id}")
+        if status.get("state") == "done":
+            return status
+        if status.get("state") == "failed":
+            raise RuntimeError(status.get("error") or "generation failed")
+        time.sleep(0.2)
+    raise TimeoutError("generation did not finish")
+
+
 def main() -> int:
     EV.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -92,6 +104,7 @@ def main() -> int:
         first = post(base, "/api/v1/generate", BODY)
         second = post(base, "/api/v1/generate", BODY)
         tid = first["task_id"]
+        wait_done(base, tid)
         check("repeat request hits deterministic cache",
               first.get("cached") is False and second.get("cached") is True
               and first.get("task_id") == second.get("task_id"),

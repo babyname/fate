@@ -1,10 +1,13 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
+	"math/rand"
 	"net/http"
 	"strings"
 	"sync"
@@ -12,8 +15,15 @@ import (
 
 	"github.com/babyname/fate/v4"
 	"github.com/babyname/fate/v4/ent"
+	"github.com/babyname/fate/v4/internal/analysis"
 	"github.com/babyname/fate/v4/internal/repository"
 )
+
+// catalogueLimit is the rank boundary between the ranked candidate catalogue
+// (候选名册, page-based) and the exploration pool (探索更多, seeded sample).
+// The two partitions are disjoint by construction and never depend on mutable
+// server-side "shown" state.
+const catalogueLimit = 1000
 
 type Handler struct {
 	fate       fate.Fate
@@ -24,11 +34,38 @@ type Handler struct {
 	repo       *repository.Repository
 }
 
+type taskSnapshot struct {
+	state   string
+	result  *fate.GenerateResult
+	preview []analysis.NameResult
+	total   int
+	batch   int
+	errMsg  string
+}
+
 type taskEntry struct {
 	mu      sync.RWMutex
 	result  *fate.GenerateResult
+	preview []analysis.NameResult
+	state   string // computing | done | failed
+	total   int
+	batch   int
+	errMsg  string
 	request generateRequest
 	created time.Time
+}
+
+func (e *taskEntry) snapshot() taskSnapshot {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return taskSnapshot{
+		state:   e.state,
+		result:  e.result,
+		preview: e.preview,
+		total:   e.total,
+		batch:   e.batch,
+		errMsg:  e.errMsg,
+	}
 }
 
 func (e *taskEntry) loadResult() *fate.GenerateResult {
@@ -39,8 +76,38 @@ func (e *taskEntry) loadResult() *fate.GenerateResult {
 
 func (e *taskEntry) storeResult(r *fate.GenerateResult) {
 	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.result = r
-	e.mu.Unlock()
+	e.state = "done"
+	e.total = r.ExcellentTable.Len()
+	e.batch++
+}
+
+// storeBatch records a streaming preview batch or the final complete result.
+func (e *taskEntry) storeBatch(b fate.StreamBatch) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.batch++
+	if b.IsFinal {
+		if b.Result != nil {
+			e.result = b.Result
+			e.total = b.Result.ExcellentTable.Len()
+		}
+		if b.TopResults != nil {
+			e.preview = b.TopResults
+		}
+		e.state = "done"
+		return
+	}
+	e.preview = b.TopResults
+	e.total = b.Total
+}
+
+func (e *taskEntry) markFailed(msg string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.state = "failed"
+	e.errMsg = msg
 }
 
 type taskStore struct {
@@ -136,7 +203,7 @@ func (s *taskStore) SetWithFingerprint(fingerprint, taskID string, entry *taskEn
 }
 
 // Fingerprint identifies a semantically identical generate request so a repeat
-// submission reuses the previous result instead of recomputing 10000 candidates.
+// submission reuses the previous task instead of recomputing 10000 candidates.
 func (req generateRequest) Fingerprint() string {
 	raw, err := json.Marshal(req)
 	if err != nil {
@@ -187,27 +254,7 @@ func (h *Handler) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		requireChars = nil
 	}
 
-	fingerprint := req.Fingerprint()
-	// Serialize identical requests so a repeat submission reuses the cached
-	// task instead of running a second full scoring pass.
-	h.store.genMu.Lock()
-	defer h.store.genMu.Unlock()
-	if fingerprint != "" {
-		if taskID, ok := h.store.TaskIDForRequest(fingerprint); ok {
-			if entry, found := h.store.Get(taskID); found && entry.loadResult() != nil {
-				writeJSON(w, 200, map[string]any{
-					"task_id": taskID,
-					"state":   "done",
-					"total":   entry.loadResult().ExcellentTable.Len(),
-					"cached":  true,
-				})
-				return
-			}
-		}
-	}
-
-	// Generate synchronously.
-	result, err := h.fate.Generate(r.Context(), fate.GenerateRequest{
+	genReq := fate.GenerateRequest{
 		LastName: req.Surname,
 		Born:     born,
 		Sex:      sex,
@@ -221,15 +268,32 @@ func (h *Handler) handleGenerate(w http.ResponseWriter, r *http.Request) {
 			RequireCharacters:   requireChars,
 			CharacterFilterType: fate.CharacterFilterType(req.FilterType),
 		},
-	})
-	if err != nil {
-		writeError(w, 500, "failed to generate: "+err.Error())
-		return
+	}
+
+	fingerprint := req.Fingerprint()
+	// Deduplicate identical requests while the task is still computing as well
+	// as after completion, without serializing distinct generation requests.
+	h.store.genMu.Lock()
+	if fingerprint != "" {
+		if taskID, ok := h.store.TaskIDForRequest(fingerprint); ok {
+			if entry, found := h.store.Get(taskID); found {
+				h.store.genMu.Unlock()
+				snap := entry.snapshot()
+				writeJSON(w, 200, map[string]any{
+					"task_id": taskID,
+					"state":   snap.state,
+					"total":   snap.total,
+					"batch":   snap.batch,
+					"cached":  true,
+				})
+				return
+			}
+		}
 	}
 
 	taskID := fmt.Sprintf("%d", time.Now().UnixNano())
 	entry := &taskEntry{
-		result:  result,
+		state:   "computing",
 		request: req,
 		created: time.Now(),
 	}
@@ -238,13 +302,30 @@ func (h *Handler) handleGenerate(w http.ResponseWriter, r *http.Request) {
 	} else {
 		h.store.Set(taskID, entry)
 	}
+	h.store.genMu.Unlock()
+
+	// Run generation asynchronously so the first preview batch reaches the UI
+	// in seconds instead of blocking until the full 10000-candidate pass ends.
+	go h.runGeneration(entry, genReq)
 
 	writeJSON(w, 200, map[string]any{
 		"task_id": taskID,
-		"state":   "done",
-		"total":   result.ExcellentTable.Len(),
+		"state":   "computing",
+		"total":   0,
+		"batch":   0,
 		"cached":  false,
 	})
+}
+
+func (h *Handler) runGeneration(entry *taskEntry, genReq fate.GenerateRequest) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	err := h.fate.GenerateStream(ctx, genReq, func(batch fate.StreamBatch) {
+		entry.storeBatch(batch)
+	})
+	if err != nil {
+		entry.markFailed(err.Error())
+	}
 }
 
 func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -254,16 +335,27 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, ok := h.store.Get(taskID)
+	entry, ok := h.store.Get(taskID)
 	if !ok {
 		writeError(w, 404, "task not found")
 		return
 	}
 
-	writeJSON(w, 200, map[string]any{
+	snap := entry.snapshot()
+	resp := map[string]any{
 		"task_id": taskID,
-		"state":   "done",
-	})
+		"state":   snap.state,
+		"total":   snap.total,
+		"batch":   snap.batch,
+		"ready":   len(snap.preview) > 0 || snap.result != nil,
+	}
+	if snap.state == "done" && snap.result != nil {
+		resp["total"] = snap.result.ExcellentTable.Len()
+	}
+	if snap.state == "failed" {
+		resp["error"] = snap.errMsg
+	}
+	writeJSON(w, 200, resp)
 }
 
 func (h *Handler) handleResult(w http.ResponseWriter, r *http.Request) {
@@ -279,14 +371,36 @@ func (h *Handler) handleResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := entry.loadResult()
-	if result == nil {
-		writeError(w, 500, "result not available")
+	snap := entry.snapshot()
+	if snap.state == "failed" {
+		writeError(w, 409, snap.errMsg)
+		return
+	}
+	if snap.result == nil {
+		preview := snap.preview
+		if preview == nil {
+			preview = []analysis.NameResult{}
+		}
+		top3 := make([]analysis.NameResult, 0, 3)
+		for i := range preview {
+			if i >= 3 {
+				break
+			}
+			top3 = append(top3, preview[i])
+		}
+		writeJSON(w, 200, map[string]any{
+			"task_id":   taskID,
+			"state":     snap.state,
+			"batch":     snap.batch,
+			"top_names": preview,
+			"top3":      top3,
+			"top10":     []fate.ExcellentEntry{},
+			"total":     snap.total,
+		})
 		return
 	}
 
-	topNames := result.TopNames
-
+	topNames := snap.result.TopNames
 	top3 := make([]fate.NameResult, 0, 3)
 	for i := range topNames {
 		if i >= 3 {
@@ -295,18 +409,39 @@ func (h *Handler) handleResult(w http.ResponseWriter, r *http.Request) {
 		top3 = append(top3, topNames[i])
 	}
 
-	top10Entries := result.ExcellentTable.TopN(10)
-	for i := range top10Entries {
-		result.ExcellentTable.MarkShown(top10Entries[i].Char1, top10Entries[i].Char2)
+	top10Entries := snap.result.ExcellentTable.TopN(10)
+	if top10Entries == nil {
+		top10Entries = []fate.ExcellentEntry{}
 	}
 
 	writeJSON(w, 200, map[string]any{
 		"task_id":   taskID,
+		"state":     snap.state,
+		"batch":     snap.batch,
 		"top_names": topNames,
 		"top3":      top3,
 		"top10":     top10Entries,
-		"total":     result.ExcellentTable.Len(),
+		"total":     snap.result.ExcellentTable.Len(),
 	})
+}
+
+// explorePool returns a deterministic permutation of the ranks beyond
+// catalogueLimit, derived from taskID so exploration is repeatable and never
+// relies on mutable shown state.
+func explorePool(taskID string, entries []fate.ExcellentEntry) []fate.ExcellentEntry {
+	start := min(catalogueLimit, len(entries))
+	if start >= len(entries) {
+		return []fate.ExcellentEntry{}
+	}
+	pool := make([]fate.ExcellentEntry, len(entries)-start)
+	copy(pool, entries[start:])
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(taskID))
+	rng := rand.New(rand.NewSource(int64(h.Sum64())))
+	rng.Shuffle(len(pool), func(i, j int) {
+		pool[i], pool[j] = pool[j], pool[i]
+	})
+	return pool
 }
 
 func (h *Handler) handleExplore(w http.ResponseWriter, r *http.Request) {
@@ -322,13 +457,15 @@ func (h *Handler) handleExplore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := entry.loadResult()
-	if result == nil {
-		writeError(w, 500, "result not available")
+	snap := entry.snapshot()
+	if snap.result == nil {
+		writeJSON(w, 200, map[string]any{
+			"task_id": taskID, "state": snap.state, "names": []fate.ExcellentEntry{},
+			"shown_count": 0, "total": 0, "offset": 0, "has_more": false,
+			"catalogue_limit": catalogueLimit,
+		})
 		return
 	}
-
-	table := result.ExcellentTable
 
 	count := 10
 	if c := r.URL.Query().Get("count"); c != "" {
@@ -337,33 +474,43 @@ func (h *Handler) handleExplore(w http.ResponseWriter, r *http.Request) {
 			count = 10
 		}
 	}
-
+	offset := 0
+	if o := r.URL.Query().Get("offset"); o != "" {
+		fmt.Sscanf(o, "%d", &offset)
+		if offset < 0 {
+			offset = 0
+		}
+	}
 	hasPoetry := r.URL.Query().Get("has_poetry")
 	wuxing := r.URL.Query().Get("wuxing")
 
-	var filter func(fate.ExcellentEntry) bool
-	if hasPoetry == "true" || wuxing != "" {
-		filter = func(e fate.ExcellentEntry) bool {
-			if hasPoetry == "true" && !e.HasPoetry {
-				return false
-			}
-			if wuxing != "" && e.WuXing1 != wuxing && e.WuXing2 != wuxing {
-				return false
-			}
-			return true
+	pool := explorePool(taskID, snap.result.ExcellentTable.AllEntries())
+	eligible := make([]fate.ExcellentEntry, 0, len(pool))
+	for _, e := range pool {
+		if hasPoetry == "true" && !e.HasPoetry {
+			continue
 		}
+		if wuxing != "" && e.WuXing1 != wuxing && e.WuXing2 != wuxing {
+			continue
+		}
+		eligible = append(eligible, e)
 	}
 
-	names := table.Explore(count, filter)
-	if names == nil {
-		names = []fate.ExcellentEntry{}
+	names := []fate.ExcellentEntry{}
+	if offset < len(eligible) {
+		end := min(offset+count, len(eligible))
+		names = append(names, eligible[offset:end]...)
 	}
 
 	writeJSON(w, 200, map[string]any{
-		"task_id":     taskID,
-		"names":       names,
-		"shown_count": table.ShownCount(),
-		"total":       table.Len(),
+		"task_id":         taskID,
+		"state":           "done",
+		"names":           names,
+		"shown_count":     offset + len(names),
+		"total":           len(eligible),
+		"offset":          offset,
+		"has_more":        offset+len(names) < len(eligible),
+		"catalogue_limit": catalogueLimit,
 	})
 }
 
@@ -377,12 +524,6 @@ func (h *Handler) handleNames(w http.ResponseWriter, r *http.Request) {
 	entry, ok := h.store.Get(taskID)
 	if !ok {
 		writeError(w, 404, "task not found")
-		return
-	}
-
-	result := entry.loadResult()
-	if result == nil {
-		writeError(w, 500, "result not available")
 		return
 	}
 
@@ -402,18 +543,59 @@ func (h *Handler) handleNames(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	total := result.CandidateCount()
-	if total == 0 || page > (total-1)/pageSize+1 {
-		page = 1
+	start := 0
+	if s := r.URL.Query().Get("start"); s != "" {
+		fmt.Sscanf(s, "%d", &start)
+		if start < 0 {
+			start = 0
+		}
 	}
-	pagedNames := result.Candidates((page-1)*pageSize, pageSize)
+
+	snap := entry.snapshot()
+	if snap.result == nil {
+		preview := snap.preview
+		if preview == nil {
+			preview = []analysis.NameResult{}
+		}
+		from := (page - 1) * pageSize
+		to := min(from+pageSize, len(preview))
+		items := []analysis.NameResult{}
+		if from < len(preview) {
+			items = append(items, preview[from:to]...)
+		}
+		writeJSON(w, 200, map[string]any{
+			"task_id": taskID, "state": snap.state, "batch": snap.batch,
+			"names": items, "page": page, "size": pageSize, "start": start,
+			"total": len(preview), "catalogue_limit": catalogueLimit,
+		})
+		return
+	}
+
+	catalogueEnd := min(catalogueLimit, snap.result.ExcellentTable.Len())
+	available := max(0, catalogueEnd-start)
+	if available == 0 {
+		writeJSON(w, 200, map[string]any{
+			"task_id": taskID, "state": "done", "names": []analysis.NameResult{},
+			"page": 1, "size": pageSize, "start": start, "total": 0,
+			"catalogue_limit": catalogueEnd,
+		})
+		return
+	}
+	totalPages := (available-1)/pageSize + 1
+	if page > totalPages {
+		page = totalPages
+	}
+	offset := start + (page-1)*pageSize
+	limit := min(pageSize, catalogueEnd-offset)
+	pagedNames := snap.result.Candidates(offset, limit)
+	if pagedNames == nil {
+		pagedNames = []analysis.NameResult{}
+	}
 
 	writeJSON(w, 200, map[string]any{
-		"task_id": taskID,
-		"names":   pagedNames,
-		"page":    page,
-		"size":    pageSize,
-		"total":   total,
+		"task_id": taskID, "state": "done", "batch": snap.batch,
+		"names": pagedNames, "page": page, "size": pageSize, "start": start,
+		"total": available, "catalogue_limit": catalogueEnd,
 	})
 }
 

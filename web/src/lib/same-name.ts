@@ -3,8 +3,15 @@ export const sameNameSources = {
     scope: '中国大陆全国',
     shortScope: '全国',
     agency: '公安部政务服务平台',
-    url: 'https://ywtb.mps.gov.cn/',
+    url: 'https://ywtb.mps.gov.cn/newhome/portal/bmcx?Pattern=normalPattern',
     instructions: '在「便民应用」点「查询同名人数」，选择「全国」，按提示登录和查询。如可选择性别，请选「全部」。',
+  },
+  hubei: {
+    scope: '湖北省',
+    shortScope: '湖北',
+    agency: '湖北公安政务服务平台',
+    url: 'https://wsgaj.chutianyun.gov.cn/weixin/#/renameQuery',
+    instructions: '输入姓名直接查询湖北省内重名人数，无需验证码。',
   },
   jiangsu: {
     scope: '江苏省',

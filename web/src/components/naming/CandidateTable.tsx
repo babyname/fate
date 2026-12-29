@@ -29,7 +29,7 @@ export function CandidateTable({ results }: CandidateTableProps) {
           cmp = a.full_name.localeCompare(b.full_name, 'zh');
           break;
         case 'san_cai':
-          cmp = a.san_cai.localeCompare(b.san_cai, 'zh');
+          cmp = (a.san_cai || '').localeCompare(b.san_cai || '', 'zh');
           break;
       }
       return sortDesc ? -cmp : cmp;
