@@ -124,7 +124,7 @@ func makeEntry(p Profile, view *asset.LexiconView, s spec.Specification,
 		aspects.Numerology(StrokeDomain, p.SurnameStrokes, c1, c2),
 		aspects.Phonetics(c1, c2),
 		aspects.Semantics(c1, c2),
-		aspects.Zodiac(p.ZodiacBranch, c1, c2),
+		aspects.Zodiac(p.ZodiacBranch, c1, c2, p.ZodiacTaboo),
 	}
 	for i := range results {
 		results[i].Score = round4(results[i].Score)

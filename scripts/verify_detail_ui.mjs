@@ -96,12 +96,23 @@ const domRaw = await send('Runtime.evaluate', {
   const zodiac = byHeading('生肖与星座');
   const zhouyi = text(byHeading('周易卦象'));
   const detail = text(byHeading('释义'));
+  const wuXing = text(byHeading('五行分析'));
+  const zodiacTaboo = byHeading('生肖喜忌用字');
   return {
     heading: text(dialog.querySelector('h2, [role="heading"]')),
     poetryCardPresent: Boolean(byHeading('诗词出处')),
     baziHasZodiac: bazi.includes('生肖:'),
     zodiacCardPresent: Boolean(zodiac),
     zodiacCardText: text(zodiac),
+    wuXingFullReference: wuXing.includes('日主强弱') && wuXing.includes('调候神')
+      && wuXing.includes('仇神（参考）') && wuXing.includes('计分') && wuXing.includes('参考'),
+    zodiacTabooCardPresent: Boolean(zodiacTaboo),
+    zodiacTabooCardText: text(zodiacTaboo),
+    scorePrecision: /评分明细/.test(dialog.textContent) && /[0-9]+\.[0-9]{2}/.test(dialog.textContent),
+    scoreHeadingPresent: /评分明细/.test(dialog.textContent),
+    scoreTwoDecimalMatches: (dialog.textContent.match(/[0-9]+\.[0-9]{2}/g) || []).slice(0, 8),
+    scoreTopText: (dialog.textContent.match(/[0-9.]+\s*综合评分/) || [''])[0],
+    scoreCardText: text(byHeading('评分明细')),
     zhouyiHasBen: zhouyi.includes('本卦'),
     zhouyiHasBian: zhouyi.includes('变卦'),
     zhouyiHasYaoCi: zhouyi.includes('爻辞'),
@@ -124,6 +135,10 @@ const checks = {
   zodiacSeparatedFromBazi: dom.baziHasZodiac === false && dom.zodiacCardPresent === true,
   zhouyiComplete: dom.zhouyiHasBen && dom.zhouyiHasBian && dom.zhouyiHasYaoCi && dom.zhouyiHasDaXiang,
   meaningCollapsible: dom.meaningHasExpand === true,
+  wuXingFullReference: dom.wuXingFullReference === true,
+  zodiacTabooCardPresent: dom.zodiacTabooCardPresent === true,
+  zodiacAssetVersionShown: (dom.zodiacTabooCardText || '').includes('zodiac-taboo-1'),
+  scoreTwoDecimals: dom.scorePrecision === true,
 };
 const result = { passes: Object.values(checks).every(Boolean) && Boolean(dom && !dom.error), checks, dom, clicked };
 

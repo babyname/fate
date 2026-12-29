@@ -1,6 +1,7 @@
 {
   "version": "v4.4.0",
   "asset_version": "lexicon-golden-1000-1",
+  "zodiac_asset_version": "zodiac-taboo-1",
   "inputs": {
     "birth": "1995-08-15T10:30:00+08:00",
     "favored_elements": "水,木",
@@ -13,7 +14,7 @@
     "github.com/godcong/yi": "v1.7.0"
   },
   "snapshots": {
-    "candidates-1000.golden.json": "bf9396ef893c6863957b7f461ed4e66155f1bce63946bc14b86063347e2ca6dd",
+    "candidates-1000.golden.json": "0ed201034d4c1e1852854bd7bd5773d928758316c23b16410220b7ebe810d140",
     "dependencies.golden.json": "ea8f200d322a41f89214ee3aec28597fa7b0052e4b20d6b58f60bbcfa2db3982"
   }
 }

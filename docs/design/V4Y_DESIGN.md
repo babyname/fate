@@ -1,7 +1,7 @@
 # v4.y 从零设计契约
 
 > 目标版本：`v4.y`（v4.4.0 系列）
-> 唯一输入：`docs/requirements/V4Y_REQUIREMENTS.md`（R-01…R-16）
+> 唯一输入：`docs/requirements/V4Y_REQUIREMENTS.md`（R-01…R-17）
 > 零参考声明：本文件的内容仅由上列需求推导。目录、包、类型、字段、端点、流程与门禁均为本次新建，不沿用任何既有实现的结构与命名。
 
 ---
@@ -26,6 +26,7 @@
 | R-14 可执行门禁 | `scripts/check_repo.py` G-01…G-10 | 每条配 `--self-test` 必中/必不中反例 |
 | R-15 合规表述 | 文案词表门禁 | 地区规范全称校验 |
 | R-16 自研依赖包协同维护 | `docs/design/V4Y_DEPENDENCY_LAYERS.md` | L0 基座层、版本矩阵、发布顺序、无本地路径耦合 |
+| R-17 生肖喜忌资产、评分可区分度与参考口径全量展示 | `asset/zodiac/`、`kernel/aspects/zodiac.go`、Web 评分与候选表、详情展示 | 版本化生肖忌/喜字资产、用字级细粒度评分、稳定二级排序、计分/参考口径显式标注 |
 
 ---
 
@@ -139,6 +140,8 @@ tests/acceptance/<version>/evidence/
 - `Citation` 只允许引用 `LexiconView` 中实际存在的条目；无条目时不生成出处展示。
 - 资产为只读版本化文件，随版本整体替换，不做增量就地修改。
 
+**生肖喜忌字资产（R-17）**：独立版本化只读资产 `asset/zodiac/`，不改动字库 `character` 表，因此 `DB_VERSION` 保持不变；资产自身版本由 `MANIFEST.json` 独立声明。每条生肖记录包含 `branch`、`zodiac`、`taboo_glyphs`、`favored_glyphs`、`coverage`（`favored_covered: bool`）、`source`；`OpenZodiac` 校验 sha256、记录数与来源非空。未覆盖喜字的生肖显式标记 `favored_covered=false`，评分只使用已核验数据，不虚构喜字。资产通过 `RunRequest.ZodiacTaboo` → `kernel.Profile.ZodiacTaboo` 显式注入 `kernel.Evaluate`，保持纯核无 IO。
+
 ---
 
 ## 6. 评估与编排流程（R-01…R-05 / R-11）
@@ -156,6 +159,8 @@ tests/acceptance/<version>/evidence/
 - **显式档位策略**：`Relaxation = None | Balanced | Wide`，默认 `None`；无候选返回空集合与原因，响应中返回实际档位，不静默放宽。
 - **浏览语义**：分页使用页码，探索使用游标；两者对同一 `Book` 均幂等；取尽返回空数组与结束标记，不返回 `null`。
 - **读取无副作用**：所有 GET 只读；浏览不写任务状态。
+- **评分可区分度（R-17）**：Web 评估链路保留两位小数精度，分项细化到用字级因素（喜忌命中、生肖喜忌字、字义/常用度、笔画均衡、声调曲线与诗词标记）；候选表使用与输入顺序无关的二级排序键（总分 → 五格 → 文化 → 音韵 → 字序）。
+- **命理参考口径（R-17）**：详情全量展示 `ri_zhu_qiang_ruo`、`tiao_hou_shen`、`yong_shen`、`chou_shen`、`geju_name`、`analysis`，并标注「平衡法参与计分」与「格局法/仇神仅作参考」。
 
 ---
 

@@ -37,11 +37,12 @@ const (
 )
 
 type manifest struct {
-	Version      string            `json:"version"`
-	AssetVersion string            `json:"asset_version"`
-	Inputs       map[string]string `json:"inputs"`
-	Dependencies map[string]string `json:"dependencies"`
-	Snapshots    map[string]string `json:"snapshots"`
+	Version            string            `json:"version"`
+	AssetVersion       string            `json:"asset_version"`
+	ZodiacAssetVersion string            `json:"zodiac_asset_version,omitempty"`
+	Inputs             map[string]string `json:"inputs"`
+	Dependencies       map[string]string `json:"dependencies"`
+	Snapshots          map[string]string `json:"snapshots"`
 }
 
 type approval struct {
@@ -55,6 +56,7 @@ type report struct {
 	Mode                string            `json:"mode"`
 	Passes              bool              `json:"passes"`
 	AssetVersion        string            `json:"asset_version"`
+	ZodiacAssetVersion  string            `json:"zodiac_asset_version"`
 	Birth               string            `json:"birth"`
 	ZodiacBranch        string            `json:"zodiac_branch"`
 	Entries             int               `json:"entries"`
@@ -121,6 +123,12 @@ func main() {
 		return
 	}
 	rep.AssetVersion = view.Version()
+	zodiacTaboo, zRep, err := asset.EmbeddedZodiac()
+	if err != nil || !zRep.Passes {
+		rep.Error = fmt.Sprintf("zodiac asset gate failed: %v %v", err, zRep.Violations)
+		return
+	}
+	rep.ZodiacAssetVersion = zodiacTaboo.Version()
 	rep.Birth = fixedBirth
 
 	born, err := time.Parse(time.RFC3339, fixedBirth)
@@ -181,6 +189,7 @@ func main() {
 		SurnameStrokes:  asset.Strokes{Modern: 8, Traditional: 8, Classical: 8},
 		FavoredElements: strings.Split(favored, ","),
 		ZodiacBranch:    branch,
+		ZodiacTaboo:     zodiacTaboo,
 		Specification:   &s,
 	}
 	out1, err := conduct.Run(view, req)
@@ -255,7 +264,7 @@ func main() {
 		rep.Error = "authoritative checks failed; baseline not written"
 		return
 	}
-	if err := writeBaseline(view.Version(), first, depRaw, *reason); err != nil {
+	if err := writeBaseline(view.Version(), zodiacTaboo.Version(), first, depRaw, *reason); err != nil {
 		rep.Error = err.Error()
 		return
 	}
@@ -317,6 +326,9 @@ func verifySnapshots(rep *report, old manifest, cand, dep []byte) {
 	if old.AssetVersion != rep.AssetVersion {
 		rep.Diffs = append(rep.Diffs, "asset_version: want="+old.AssetVersion+" got="+rep.AssetVersion)
 	}
+	if old.ZodiacAssetVersion != rep.ZodiacAssetVersion {
+		rep.Diffs = append(rep.Diffs, "zodiac_asset_version: want="+old.ZodiacAssetVersion+" got="+rep.ZodiacAssetVersion)
+	}
 	for name, want := range old.Dependencies {
 		got := dependencyVersion(name)
 		if want != got {
@@ -371,7 +383,7 @@ func dependencyVersion(module string) string {
 	return "missing"
 }
 
-func writeBaseline(assetVersion string, cand, dep []byte, reason string) error {
+func writeBaseline(assetVersion, zodiacVersion string, cand, dep []byte, reason string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -382,8 +394,9 @@ func writeBaseline(assetVersion string, cand, dep []byte, reason string) error {
 		return err
 	}
 	m := manifest{
-		Version:      fate.Version,
-		AssetVersion: assetVersion,
+		Version:            fate.Version,
+		AssetVersion:       assetVersion,
+		ZodiacAssetVersion: zodiacVersion,
 		Inputs: map[string]string{
 			"surname": surname, "birth": fixedBirth, "favored_elements": favored,
 			"top_k": fmt.Sprint(goldenCount), "max_evaluations": fmt.Sprint(expectEvals),

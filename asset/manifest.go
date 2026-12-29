@@ -43,6 +43,11 @@ func LoadManifest(path string) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, fmt.Errorf("read manifest: %w", err)
 	}
+	return LoadManifestData(data)
+}
+
+// LoadManifestData decodes a manifest from memory. Unknown fields are rejected.
+func LoadManifestData(data []byte) (Manifest, error) {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	var m Manifest

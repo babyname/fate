@@ -16,6 +16,9 @@ type Profile struct {
 	SurnameStrokes  asset.Strokes
 	FavoredElements []string
 	ZodiacBranch    string
+	// ZodiacTaboo is an immutable, caller-supplied read-only zodiac glyph table.
+	// Nil keeps the pure element-only zodiac aspect.
+	ZodiacTaboo *asset.ZodiacTable
 }
 
 func (p Profile) Favored() []string {
