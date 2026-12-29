@@ -494,7 +494,8 @@ V4Y_REQUIRED_EVIDENCE = (
     "conduct-test.log", "conduct-e2e.json",
     "gateway-test.log", "gateway-e2e.json",
     "cross-build.json", "golden-verify.json", "golden-drift-control.json",
-    "golden-approve-guard.json",
+    "golden-approve-guard.json", "same-name-links.json",
+    "same-name-links-probe.json", "web-http-e2e.json",
     "gate-full.log", "gate-self-test.log", "gate-ci.log",
     "bug-001-close.json",
     *(f"stage-gates/I{i}.json" for i in range(7)),
@@ -845,6 +846,41 @@ def check_v4y_golden() -> None:
            ok and not golden_manifest_bad(), detail)
 
 
+def same_name_source_urls() -> set[str]:
+    """URLs embedded in the same-name lookup sources (single source of truth)."""
+    src = (read("web/src/lib/same-name.ts") + "\n" +
+           read("web/src/components/naming/SameNameLookup.tsx"))
+    urls = re.findall(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", src)
+    return {u.rstrip("'\"`,);") for u in urls}
+
+
+def same_name_links_bad(source: set[str], report: dict) -> list[str]:
+    """G-11: every embedded external link must be verified in the probe report."""
+    if report.get("passes") is not True:
+        return ["report passes is not true"]
+    rows = report.get("links") or []
+    reported = {r.get("url") for r in rows if isinstance(r, dict) and r.get("pass") is True}
+    bad = ["unverified link: " + u for u in sorted(source - reported)]
+    bad += ["stale link in report: " + u for u in sorted(reported - source)]
+    return bad
+
+
+def same_name_link_report_bad() -> list[str]:
+    p = ROOT / V4Y_EVIDENCE / "same-name-links-probe.json"
+    if not p.is_file():
+        return ["missing same-name-links.json"]
+    try:
+        return same_name_links_bad(same_name_source_urls(), json.loads(p.read_text(encoding="utf-8")))
+    except ValueError as exc:
+        return [f"invalid json: {exc}"]
+
+
+def check_v4y_same_name_links() -> None:
+    """G-11: third-party same-name lookup links are live, content-checked and bounded."""
+    bad = same_name_link_report_bad()
+    record("v4y: same-name external links verified (G-11)", not bad, "; ".join(bad))
+
+
 def check_v4y_cross_build() -> None:
     """I6: release matrix and CGO_ENABLED=0 cross-builds agree."""
     goreleaser = read(".goreleaser.yml")
@@ -924,6 +960,11 @@ def self_test() -> int:
          lambda s: release_build_targets(s) != set(V4Y_BUILD_TARGETS),
          read(".goreleaser.yml").replace("      - goos: windows\n        goarch: arm64\n", ""),
          read(".goreleaser.yml")),
+        ("G-11 unverified same-name link",
+         lambda s: bool(same_name_links_bad(
+             {s},
+             {"passes": True, "links": [{"url": "https://ywtb.mps.gov.cn/", "pass": True}]})),
+         "https://example.invalid/dead-link", "https://ywtb.mps.gov.cn/"),
     ]
     print("== detector self-test (positive control must fire, negative must not) ==")
     for name, fn, positive, negative in cases:  # type: ignore[misc]
@@ -1107,6 +1148,7 @@ def main() -> int:
         check_v4y_dependencies()
         check_v4y_region_wording()
         check_v4y_golden()
+        check_v4y_same_name_links()
         check_v4y_cross_build()
         check_v4y_acceptance()
         check_acceptance_assets()
