@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -27,7 +28,16 @@ const wuxingColors: Record<string, string> = {
 };
 
 export function NameDetailModal({ name, open, onOpenChange }: NameDetailModalProps) {
+  const [meaningExpanded, setMeaningExpanded] = useState(false);
   if (!name) return null;
+
+  const poetrySources = [
+    { char: name.char1.char, origin: name.char1.poetry_origin },
+    { char: name.char2.char, origin: name.char2.poetry_origin },
+  ].filter((item) => item.origin && item.origin.title);
+  const meaning1 = name.char1.meaning || '无释义';
+  const meaning2 = name.char2.meaning || '无释义';
+  const meaningLimit = 90;
 
   const handlePrint = () => {
     const printContent = `<!DOCTYPE html>
@@ -48,7 +58,7 @@ th{background:#f5f5f5}
 <div class="score">${name.score.toFixed(0)}<span style="font-size:16px;color:#666"> / ${name.grade}</span></div>
 <h2>释义</h2>
 <p>${name.char1.meaning || '无'}；${name.char2.meaning || '无'}</p>
-${name.has_poetry ? `<h2>诗词出处</h2>` + (name.char1.has_poetry && name.char1.poetry_origin ? `<p>${name.char1.char} — ${name.char1.poetry_origin.dynasty}·${name.char1.poetry_origin.author}《${name.char1.poetry_origin.title}》</p>${name.char1.poetry_origin.sentence ? `<p style="font-style:italic;color:#666">${name.char1.poetry_origin.sentence}</p>` : ''}` : '') + (name.char2.has_poetry && name.char2.poetry_origin ? `<p>${name.char2.char} — ${name.char2.poetry_origin.dynasty}·${name.char2.poetry_origin.author}《${name.char2.poetry_origin.title}》</p>${name.char2.poetry_origin.sentence ? `<p style="font-style:italic;color:#666">${name.char2.poetry_origin.sentence}</p>` : ''}` : '') : ''}
+${poetrySources.length > 0 ? `<h2>诗词出处</h2>` + poetrySources.map(({ char, origin }) => `<p>${char} — ${origin?.dynasty}·${origin?.author}《${origin?.title}》</p>${origin?.sentence ? `<p style="font-style:italic;color:#666">${origin.sentence}</p>` : ''}`).join('') : ''}
 <h2>五格分析</h2>
 <table>
 <tr><th>格</th><th>笔画</th><th>吉凶</th><th>五行</th></tr>
@@ -59,7 +69,7 @@ ${name.has_poetry ? `<h2>诗词出处</h2>` + (name.char1.has_poetry && name.cha
 <tr><td>总格</td><td>${name.wu_ge.zong_ge.stroke}</td><td>${name.wu_ge.zong_ge.lucky}</td><td>${name.wu_ge.zong_ge.yin_yang_wu_xing}</td></tr>
 </table>
 <h2>三才</h2><p>${name.san_cai} — ${name.san_cai_luck}</p><p>${name.san_cai_detail}</p>
-<h2>周易</h2><p>${name.zhou_yi.ben_gua_name} — ${name.zhou_yi.ben_gua_ji_xiong}</p><p>${name.zhou_yi.da_xiang}</p>
+<h2>周易</h2><p>本卦: ${name.zhou_yi.ben_gua_name} — ${name.zhou_yi.ben_gua_ji_xiong}</p><p>${name.zhou_yi.ben_gua_desc || ''} ${name.zhou_yi.da_xiang || ''}</p><p>变卦: ${name.zhou_yi.bian_gua_name || '—'} — ${name.zhou_yi.bian_gua_ji_xiong || ''}</p><p>${name.zhou_yi.bian_gua_desc || ''}</p><p>${name.zhou_yi.dong_yao_desc || ''} ${name.zhou_yi.dong_yao_ji_xiong || ''} ${name.zhou_yi.dong_yao_ci || ''}</p>
 ${name.bazi ? `<h2>八字</h2><p>四柱: ${name.bazi.four_pillars.join(' ')}</p><p>纳音: ${name.bazi.na_yin.join(' ')}</p><p>生肖: ${name.bazi.zodiac} | 星座: ${name.bazi.constellation}</p>` : ''}
 ${name.wu_xing ? `<h2>五行</h2><p>喜: ${name.wu_xing.xi} | 忌: ${name.wu_xing.ji}</p><p>${name.wu_xing.analysis}</p>` : ''}
 <h2>评分明细</h2>
@@ -118,60 +128,27 @@ ${name.wu_xing ? `<h2>五行</h2><p>喜: ${name.wu_xing.xi} | 忌: ${name.wu_xin
             </div>
           </div>
 
-          {name.has_poetry && (
+          {poetrySources.length > 0 && (
             <div className="glass-card p-4 space-y-3 border-amber-500/20">
               <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-amber-400" />
                 诗词出处
               </h3>
-              {name.char1.has_poetry && name.char1.poetry_origin && (
-                <div className="space-y-1.5 pl-2 border-l-2 border-amber-500/30">
+              {poetrySources.map(({ char, origin }) => (
+                <div key={char} className="space-y-1.5 pl-2 border-l-2 border-amber-500/30">
                   <div className="flex items-center gap-2">
-                    <span className="font-serif text-lg text-amber-300">{name.char1.char}</span>
+                    <span className="font-serif text-lg text-amber-300">{char}</span>
                     <span className="text-xs text-muted-foreground">
-                      {name.char1.poetry_origin.dynasty}·{name.char1.poetry_origin.author}
-                      {name.char1.poetry_origin.type === 'ci' ? '《' : '《'}
-                      {name.char1.poetry_origin.title}
-                      {name.char1.poetry_origin.type === 'ci' ? '》' : '》'}
+                      {origin?.dynasty}·{origin?.author}《{origin?.title}》
                     </span>
                   </div>
-                  {name.char1.poetry_origin.sentence && (
+                  {origin?.sentence && (
                     <p className="text-sm text-foreground/80 font-serif leading-relaxed italic">
-                      {name.char1.poetry_origin.sentence}
+                      {origin.sentence}
                     </p>
                   )}
                 </div>
-              )}
-              {name.char2.has_poetry && name.char2.poetry_origin && (
-                <div className="space-y-1.5 pl-2 border-l-2 border-amber-500/30">
-                  <div className="flex items-center gap-2">
-                    <span className="font-serif text-lg text-amber-300">{name.char2.char}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {name.char2.poetry_origin.dynasty}·{name.char2.poetry_origin.author}
-                      《{name.char2.poetry_origin.title}》
-                    </span>
-                  </div>
-                  {name.char2.poetry_origin.sentence && (
-                    <p className="text-sm text-foreground/80 font-serif leading-relaxed italic">
-                      {name.char2.poetry_origin.sentence}
-                    </p>
-                  )}
-                </div>
-              )}
-              <div className="flex gap-2 flex-wrap">
-                {name.char1.has_poetry && (
-                  <Badge variant="stardust" className="text-xs gap-1">
-                    <BookOpen className="h-2.5 w-2.5" />
-                    {name.char1.char} 诗词出处
-                  </Badge>
-                )}
-                {name.char2.has_poetry && (
-                  <Badge variant="stardust" className="text-xs gap-1">
-                    <BookOpen className="h-2.5 w-2.5" />
-                    {name.char2.char} 诗词出处
-                  </Badge>
-                )}
-              </div>
+              ))}
             </div>
           )}
 
@@ -211,12 +188,23 @@ ${name.wu_xing ? `<h2>五行</h2><p>喜: ${name.wu_xing.xi} | 忌: ${name.wu_xin
             </h3>
             <div className="space-y-1">
               <p className="text-sm leading-relaxed text-foreground/80">
-                <span className="font-serif text-lg">{name.char1.char}</span> — {name.char1.meaning || '无释义'}
+                <span className="font-serif text-lg">{name.char1.char}</span> —{' '}
+                {meaningExpanded || meaning1.length <= meaningLimit ? meaning1 : `${meaning1.slice(0, meaningLimit)}…`}
               </p>
               <p className="text-sm leading-relaxed text-foreground/80">
-                <span className="font-serif text-lg">{name.char2.char}</span> — {name.char2.meaning || '无释义'}
+                <span className="font-serif text-lg">{name.char2.char}</span> —{' '}
+                {meaningExpanded || meaning2.length <= meaningLimit ? meaning2 : `${meaning2.slice(0, meaningLimit)}…`}
               </p>
             </div>
+            {(meaning1.length > meaningLimit || meaning2.length > meaningLimit) && (
+              <button
+                type="button"
+                onClick={() => setMeaningExpanded((v) => !v)}
+                className="text-xs text-blue-300 hover:underline"
+              >
+                {meaningExpanded ? '收起释义' : '展开全文'}
+              </button>
+            )}
           </div>
 
           {name.wu_ge && <div className="glass-card p-4 space-y-3">
@@ -283,9 +271,15 @@ ${name.wu_xing ? `<h2>五行</h2><p>喜: ${name.wu_xing.xi} | 忌: ${name.wu_xin
                   </div>
                 ))}
               </div>
-              <div className="flex gap-2 text-xs text-muted-foreground">
-                <span>生肖: {name.bazi.zodiac}</span>
-                <span>星座: {name.bazi.constellation}</span>
+            </div>
+          )}
+
+          {name.bazi && (name.bazi.zodiac || name.bazi.constellation) && (
+            <div className="glass-card p-4 space-y-2">
+              <h3 className="text-sm font-medium text-foreground">生肖与星座</h3>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div><span className="text-muted-foreground">生肖: </span><span className="text-foreground">{name.bazi.zodiac || '—'}</span></div>
+                <div><span className="text-muted-foreground">星座: </span><span className="text-foreground">{name.bazi.constellation || '—'}</span></div>
               </div>
             </div>
           )}
@@ -319,22 +313,55 @@ ${name.wu_xing ? `<h2>五行</h2><p>喜: ${name.wu_xing.xi} | 忌: ${name.wu_xin
           </div>
 
           {name.zhou_yi && (
-            <div className="glass-card p-4 space-y-2">
+            <div className="glass-card p-4 space-y-3">
               <h3 className="text-sm font-medium text-foreground">周易卦象</h3>
-              <p className="text-sm text-foreground">
-                <span className="font-serif">{name.zhou_yi.ben_gua_name}</span>
-                <Badge
-                  variant={name.zhou_yi.ben_gua_ji_xiong === '吉' ? 'celestial' : 'outline'}
-                  className="ml-2 text-xs"
-                >
-                  {name.zhou_yi.ben_gua_ji_xiong}
-                </Badge>
-              </p>
-              <p className="text-xs text-muted-foreground">{name.zhou_yi.da_xiang}</p>
-              {name.zhou_yi.bian_gua_name && (
-                <p className="text-xs text-muted-foreground">
-                  变卦: {name.zhou_yi.bian_gua_name} | 动爻: {name.zhou_yi.dong_yao_desc}
+              <div className="space-y-1.5">
+                <p className="text-sm text-foreground">
+                  <span className="text-xs text-muted-foreground mr-2">本卦</span>
+                  <span className="font-serif font-semibold">{name.zhou_yi.ben_gua_name}</span>
+                  <Badge
+                    variant={name.zhou_yi.ben_gua_ji_xiong === '吉' ? 'celestial' : 'outline'}
+                    className="ml-2 text-xs"
+                  >
+                    {name.zhou_yi.ben_gua_ji_xiong}
+                  </Badge>
                 </p>
+                {name.zhou_yi.ben_gua_desc && (
+                  <p className="text-xs leading-relaxed text-foreground/80">{name.zhou_yi.ben_gua_desc}</p>
+                )}
+                {name.zhou_yi.da_xiang && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">大象：{name.zhou_yi.da_xiang}</p>
+                )}
+                {name.zhou_yi.ben_gua_tuan_text && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">彖传：{name.zhou_yi.ben_gua_tuan_text}</p>
+                )}
+              </div>
+              {name.zhou_yi.bian_gua_name && (
+                <div className="space-y-1.5 pl-3 border-l-2 border-violet-500/30">
+                  <p className="text-sm text-foreground">
+                    <span className="text-xs text-muted-foreground mr-2">变卦</span>
+                    <span className="font-serif font-semibold">{name.zhou_yi.bian_gua_name}</span>
+                    {name.zhou_yi.bian_gua_ji_xiong && (
+                      <Badge variant="outline" className="ml-2 text-xs">{name.zhou_yi.bian_gua_ji_xiong}</Badge>
+                    )}
+                  </p>
+                  {name.zhou_yi.bian_gua_desc && (
+                    <p className="text-xs leading-relaxed text-foreground/80">{name.zhou_yi.bian_gua_desc}</p>
+                  )}
+                </div>
+              )}
+              {name.zhou_yi.dong_yao_desc && (
+                <div className="space-y-1.5 pl-3 border-l-2 border-amber-500/30">
+                  <p className="text-xs text-foreground">
+                    {name.zhou_yi.dong_yao_desc}
+                    {name.zhou_yi.dong_yao_ji_xiong && (
+                      <span className="ml-2 text-muted-foreground">吉凶：{name.zhou_yi.dong_yao_ji_xiong}</span>
+                    )}
+                  </p>
+                  {name.zhou_yi.dong_yao_ci && (
+                    <p className="text-xs leading-relaxed text-foreground/80">爻辞：{name.zhou_yi.dong_yao_ci}</p>
+                  )}
+                </div>
               )}
             </div>
           )}

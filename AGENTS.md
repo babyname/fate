@@ -48,6 +48,8 @@
 | 探索取尽 | `/api/v1/explore` 的 `names` 恒为 JSON 数组；耗尽返回 `[]`，不得是 `null` |
 | 地区表述 | 中国台湾地区 / 中国香港 / 中国澳门，不得省略国家前缀 |
 | 结果固定 | `golden/testdata/GOLDEN.sha256.json` 冻结 1000 条候选与自研依赖包权威用例；`cmd/goldenctl -mode verify` 逐字节比对，不一致即 FAIL 并输出差异评估；禁止静默覆盖基线，更新须带评估理由与审批文件 |
+| 请求缓存 | `internal/http/handler.go` 按 `generateRequest` 指纹缓存任务；同输入重复请求必须命中缓存（`cached: true`），不得重算全量候选，且不得改变结果固定 |
+| 详情数据边界 | 字库 `has_poetry` 仅为布尔标记且无出处表，`poetry_origin` 为空时禁止渲染空「诗词出处」卡片；周易详情须展示本卦/变卦卦义、大象与动爻爻辞；生肖与星座独立于八字卡片 |
 | 外部同名查询链接 | `web/src/lib/same-name.ts` 与 `SameNameLookup.tsx` 的外链须经 `scripts/check_same_name_links.py` 真实 GET 验证（200 + 内容关键词 + ≤2 MiB + 12s 超时）；报告落 `tests/acceptance/v4.4.0/evidence/same-name-links-probe.json`，G-11 门禁比对源码链接集合与通过报告；不可达或超大跳转页禁止入库 |
 
 ## 3. 实现约束
@@ -76,6 +78,7 @@
 | `python scripts/check_repo.py --ci` | CI 门禁（含最近一次提交范围与提交信息） |
 | `python scripts/check_repo.py --self-test` | 检测器必中反例 + 必不中反例，证明门禁没有假阴性 |
 | `go run ./cmd/goldenctl -mode verify` | 结果固定与依赖正确性回归：1000 条候选逐字节一致 + chronos/yi 权威用例 |
+| `python scripts/verify_web_fixes.py` | 独立实例缓存命中/耗时、周易本卦变卦爻辞与真实浏览器详情弹窗 DOM 验收：10 项检查 + 截图 |
 | `python scripts/check_same_name_links.py` | 同名查询外链巡检：真实 GET、状态码/关键词/体量/超时，并校验源码链接集合 |
 | `bash scripts/verify-release.sh` | 发布级回归：Go / tsc / 前端构建 / 8 个 HTTP 端点真实响应 |
 | `bash scripts/verify-examples.sh` | 5 个示例真实运行 + HTTP wire 证据 |

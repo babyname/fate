@@ -495,7 +495,7 @@ V4Y_REQUIRED_EVIDENCE = (
     "gateway-test.log", "gateway-e2e.json",
     "cross-build.json", "golden-verify.json", "golden-drift-control.json",
     "golden-approve-guard.json", "same-name-links.json",
-    "same-name-links-probe.json", "web-http-e2e.json",
+    "same-name-links-probe.json", "web-http-e2e.json", "web-fixes.json",
     "gate-full.log", "gate-self-test.log", "gate-ci.log",
     "bug-001-close.json",
     *(f"stage-gates/I{i}.json" for i in range(7)),
