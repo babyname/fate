@@ -16,6 +16,7 @@ export interface GenerateResponse {
   top3?: NameResult[]
   top10?: ExcellentEntry[]
   total?: number
+  cached?: boolean
 }
 
 export interface TaskStatusResponse {
@@ -101,8 +102,12 @@ export interface ZhouYiBasic {
   ben_gua_name: string
   ben_gua_desc: string
   ben_gua_ji_xiong: string
+  ben_gua_tuan_text?: string
   bian_gua_name: string
+  bian_gua_desc?: string
+  bian_gua_ji_xiong?: string
   dong_yao_desc: string
+  dong_yao_ci?: string
   dong_yao_ji_xiong: string
   da_xiang: string
   score: number

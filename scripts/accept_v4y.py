@@ -51,6 +51,20 @@ def run_json(name: str, argv: list[str], dest: str,
     return payload
 
 
+def run_json_file(name: str, argv: list[str], dest: str,
+                  check: callable) -> dict:
+    """Run an acceptance script that writes its own JSON evidence file."""
+    payload = run(name, argv)
+    ok = False
+    try:
+        data = json.loads((EV / dest).read_text(encoding="utf-8"))
+        ok = payload["rc"] == 0 and check(data)
+    except (OSError, ValueError):
+        pass
+    payload["passes"] = ok
+    return payload
+
+
 def golden_drift_control() -> dict:
     """Positive control: a one-byte drift must fail verification and be reported."""
     snap = ROOT / "golden/testdata/candidates-1000.golden.json"
@@ -146,6 +160,9 @@ def main() -> int:
         and d.get("repeated_identical") is True and not d.get("failed_checks")))
     results.append(golden_drift_control())
     results.append(approve_guard_control())
+    results.append(run_json_file(
+        "web cache and detail fixes", [sys.executable, "scripts/verify_web_fixes.py"],
+        "web-fixes.json", lambda d: d.get("passes") is True and len(d.get("checks", [])) >= 10))
     results.append(run_json(
         "same-name external links",
         [sys.executable, "scripts/check_same_name_links.py",

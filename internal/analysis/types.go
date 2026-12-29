@@ -83,8 +83,12 @@ type ZhouYiBasic struct {
 	BenGuaName     string `json:"ben_gua_name"`
 	BenGuaDesc     string `json:"ben_gua_desc"`
 	BenGuaJiXiong  string `json:"ben_gua_ji_xiong"`
+	BenGuaTuanText string `json:"ben_gua_tuan_text"`
 	BianGuaName    string `json:"bian_gua_name"`
+	BianGuaDesc    string `json:"bian_gua_desc"`
+	BianGuaJiXiong string `json:"bian_gua_ji_xiong"`
 	DongYaoDesc    string `json:"dong_yao_desc"`
+	DongYaoCi      string `json:"dong_yao_ci"`
 	DongYaoJiXiong string `json:"dong_yao_ji_xiong"`
 	DaXiang        string `json:"da_xiang"`
 	Score          int    `json:"score"`

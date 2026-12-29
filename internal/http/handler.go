@@ -46,6 +46,8 @@ func (e *taskEntry) storeResult(r *fate.GenerateResult) {
 type taskStore struct {
 	mu    sync.RWMutex
 	tasks map[string]*taskEntry
+	byKey map[string]string
+	genMu sync.Mutex
 }
 
 type generateRequest struct {
@@ -99,7 +101,10 @@ func (h *Handler) registerRoutes() {
 }
 
 func newTaskStore() *taskStore {
-	return &taskStore{tasks: make(map[string]*taskEntry)}
+	return &taskStore{
+		tasks: make(map[string]*taskEntry),
+		byKey: make(map[string]string),
+	}
 }
 
 func (s *taskStore) Get(key string) (*taskEntry, bool) {
@@ -113,6 +118,31 @@ func (s *taskStore) Set(key string, entry *taskEntry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tasks[key] = entry
+}
+
+// TaskIDForRequest returns the cached task for an identical generate request.
+func (s *taskStore) TaskIDForRequest(fingerprint string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	id, ok := s.byKey[fingerprint]
+	return id, ok
+}
+
+func (s *taskStore) SetWithFingerprint(fingerprint, taskID string, entry *taskEntry) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byKey[fingerprint] = taskID
+	s.tasks[taskID] = entry
+}
+
+// Fingerprint identifies a semantically identical generate request so a repeat
+// submission reuses the previous result instead of recomputing 10000 candidates.
+func (req generateRequest) Fingerprint() string {
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -157,6 +187,25 @@ func (h *Handler) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		requireChars = nil
 	}
 
+	fingerprint := req.Fingerprint()
+	// Serialize identical requests so a repeat submission reuses the cached
+	// task instead of running a second full scoring pass.
+	h.store.genMu.Lock()
+	defer h.store.genMu.Unlock()
+	if fingerprint != "" {
+		if taskID, ok := h.store.TaskIDForRequest(fingerprint); ok {
+			if entry, found := h.store.Get(taskID); found && entry.loadResult() != nil {
+				writeJSON(w, 200, map[string]any{
+					"task_id": taskID,
+					"state":   "done",
+					"total":   entry.loadResult().ExcellentTable.Len(),
+					"cached":  true,
+				})
+				return
+			}
+		}
+	}
+
 	// Generate synchronously.
 	result, err := h.fate.Generate(r.Context(), fate.GenerateRequest{
 		LastName: req.Surname,
@@ -184,12 +233,17 @@ func (h *Handler) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		request: req,
 		created: time.Now(),
 	}
-	h.store.Set(taskID, entry)
+	if fingerprint != "" {
+		h.store.SetWithFingerprint(fingerprint, taskID, entry)
+	} else {
+		h.store.Set(taskID, entry)
+	}
 
 	writeJSON(w, 200, map[string]any{
 		"task_id": taskID,
 		"state":   "done",
 		"total":   result.ExcellentTable.Len(),
+		"cached":  false,
 	})
 }
 
