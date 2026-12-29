@@ -25,7 +25,7 @@
   - `main`：唯一可发布分支，受保护，仅接受来自 `develop` 的合并；版本 tag 只打在 `main`。禁止直接向 `main` 提交。
   - `develop`：集成分支。每次合入前运行 `python scripts/check_repo.py --ci` 与可复现自动化验收，全绿方可合并。
   - `feature/*`：从 `develop` 切出，按需求编号或实现阶段单支推进；合并前先对齐 `origin/develop`。
-  - `hotfix/*`：从 `main` 切出，修复后同时合回 `main` 与 `develop`。
+  - `hotfix/*`：从 `main` 切出，先以 `--no-ff` 合回 `main` 并发布补丁 tag，再以 `--no-ff` 回灌 `develop`；两条分支各自跑门禁与自动化验收，不得只合其一。
   - 禁止 force push、禁止改写已发布 tag。
 - 提交信息：`<type>(<scope>): <subject>`，**英文**、**LF**（`git config core.autocrlf input`）。禁止 `--no-verify`。门禁以 `1f0cfa3` 为生效点，历史消息只统计不阻断。
 - 验收：任何代码改动必须自带可复现自动化验收，捕获真实退出码 / 状态码 / 响应体 / 日志并落盘 `tests/acceptance/<version>/evidence/`。**不把验收甩给人工点测**。

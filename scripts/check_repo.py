@@ -461,6 +461,18 @@ def has_v4y_legacy_ref(text: str) -> bool:
     return bool(V4Y_LEGACY_RE.search(text))
 
 
+def check_v4y_kernel() -> None:
+    """G-01/G-02/G-03/G-05/G-06: kernel purity, golden determinism and bounds."""
+    ast_proc = subprocess.run(["go", "run", "./scripts/astcheck"], cwd=ROOT,
+                              capture_output=True, text=True)
+    record("v4y: kernel AST purity (G-01/G-02/G-03)", ast_proc.returncode == 0,
+           ast_proc.stdout.strip()[:300] or ast_proc.stderr.strip()[:300])
+    test_proc = subprocess.run(["go", "test", "./kernel/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: kernel golden determinism and bounds (G-05/G-06)",
+           test_proc.returncode == 0, test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+
+
 def check_v4y_asset() -> None:
     """G-04: the L1 asset must pass its manifest checksum and fill-rate gate."""
     if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
@@ -606,6 +618,20 @@ def self_test() -> int:
         if not ok:
             FAILURES += 1
 
+        # Kernel AST purity control: impure kernel fires, pure kernel does not.
+        ast_main = str(ROOT / "scripts" / "astcheck" / "main.go")
+        kdir = t / "kernel"
+        kdir.mkdir(parents=True, exist_ok=True)
+        kfile = kdir / "probe.go"
+        kfile.write_text('package kernel\nimport "os"\nvar global = 1\n', encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        kfile.write_text('package kernel\nimport "fmt"\nconst Answer = 1\n', encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  kernel AST purity control")
+        if not ok:
+            FAILURES += 1
+
     print(f"== self-test: {'PASS' if FAILURES == 0 else 'FAIL'} ({FAILURES} failures) ==")
     return 1 if FAILURES else 0
 
@@ -654,6 +680,7 @@ def main() -> int:
         check_versions()
         check_v4y_process(tracked() + untracked())
         check_v4y_asset()
+        check_v4y_kernel()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
