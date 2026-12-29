@@ -12,7 +12,7 @@ import { useAppStore } from '@/store/app';
 import { api } from '@/lib/api';
 import { ArrowLeft, Grid3X3, List, Loader2, Search } from 'lucide-react';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 200;
 // 精选好名 (top 3) + 更多推荐 (4..7) occupy the first 7 ranks; the candidate
 // catalogue starts at rank 8 so the same tab never repeats a name.
 const CATALOGUE_START = 7;
@@ -23,7 +23,7 @@ function mergePreview(previous: NameResult[], incoming: NameResult[]): NameResul
   for (const item of incoming) {
     if (!byName.has(item.full_name)) byName.set(item.full_name, item);
   }
-  return [...byName.values()].sort((a, b) => b.score - a.score).slice(0, 100);
+  return [...byName.values()].sort((a, b) => b.score - a.score).slice(0, PAGE_SIZE);
 }
 
 export function ResultsPage() {
@@ -153,14 +153,14 @@ export function ResultsPage() {
           <h1 className="font-serif text-xl font-semibold text-foreground">命名结果</h1>
           <p className="text-xs text-muted-foreground font-mono">Task: {taskId}</p>
         </div>
-        <Badge variant="celestial">{computing ? `首批 ${previewNames.length} 个` : `${totalCount + CATALOGUE_START} 个候选`}</Badge>
+        <Badge variant="celestial">{computing ? `已展示 ${previewNames.length} 个` : `${totalCount + CATALOGUE_START} 个候选`}</Badge>
         <div className="h-px flex-1 bg-gradient-to-r from-outline-variant to-transparent" />
       </div>
 
       {computing && (
         <div role="status" className="glass-card flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          <span>正在生成名字，已先展示 {previewNames.length} 个首批候选，后续结果将持续插入…</span>
+          <span>正在生成名字，已展示 {previewNames.length} 个候选，后续结果将持续插入…</span>
           {totalCount > 0 && <Badge variant="secondary" className="font-mono">已评分 {totalCount}</Badge>}
           {batch > 0 && <Badge variant="outline" className="font-mono">批次 {batch}</Badge>}
         </div>

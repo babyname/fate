@@ -8,7 +8,7 @@
  *
  *   node scripts/probe_same_name_browser.mjs [out.json]
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -118,5 +118,5 @@ try {
   ws.close();
   if (!report.passes) process.exitCode = 1;
 } finally {
-  chrome.kill('SIGKILL');
+  spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' });
 }

@@ -1,6 +1,6 @@
 // Real-browser DOM verification of the poetry-origin card in the detail modal.
 // Usage: node scripts/verify_poetry_origin_ui.mjs <taskId> [screenshotPath]
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,7 +38,7 @@ for (let i = 0; i < 60; i++) {
   } catch {}
   await sleep(200);
 }
-if (!wsUrl) { console.log('CDP_UNAVAILABLE'); proc.kill(); process.exit(1); }
+if (!wsUrl) { console.log('CDP_UNAVAILABLE'); spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); process.exit(1); }
 
 const ws = new WebSocket(wsUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
@@ -125,5 +125,5 @@ try {
   process.exitCode = found ? 0 : 1;
 } finally {
   try { ws.close(); } catch {}
-  proc.kill();
+  spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
 }

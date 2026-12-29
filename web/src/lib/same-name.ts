@@ -1,31 +1,31 @@
 export const sameNameSources = {
-  nationwide: {
-    scope: '中国大陆全国',
-    shortScope: '全国',
-    agency: '公安部政务服务平台',
-    url: 'https://ywtb.mps.gov.cn/newhome/portal/bmcx?Pattern=normalPattern',
-    instructions: '在「便民应用」点「查询同名人数」，选择「全国」，按提示登录和查询。如可选择性别，请选「全部」。',
-  },
   hubei: {
-    scope: '湖北省',
+    scope: '湖北公安 · 打开即可查询',
     shortScope: '湖北',
     agency: '湖北公安政务服务平台',
     url: 'https://wsgaj.chutianyun.gov.cn/weixin/#/renameQuery',
-    instructions: '输入姓名直接查询湖北省内重名人数，无需验证码。',
+    instructions: '打开后直接输入姓名查询，无需验证码，全国用户均可使用。',
   },
   jiangsu: {
     scope: '江苏省',
     shortScope: '江苏',
     agency: '江苏公安',
     url: 'https://ythpt.jsga.gov.cn/jsgawx/tongming/tmcx.html',
-    instructions: '粘贴全名查询江苏省内人数。也可在「苏服办」搜索「重名查询」。',
+    instructions: '打开后粘贴全名查询江苏省内人数。也可在「苏服办」搜索「重名查询」。',
   },
   shandong: {
     scope: '山东省',
     shortScope: '山东',
     agency: '山东公安',
     url: 'https://msjw.gat.shandong.gov.cn/populationclient/search.shtml',
-    instructions: '粘贴全名并填写官方页面的验证码，查询山东省内人数。',
+    instructions: '打开后粘贴全名并填写验证码，查询山东省内人数。',
+  },
+  nationwide: {
+    scope: '全国（公安部，需登录）',
+    shortScope: '全国',
+    agency: '公安部政务服务平台',
+    url: 'https://ywtb.mps.gov.cn/newhome/portal/bmcx?Pattern=normalPattern',
+    instructions: '打开的是公安部平台首页；登录后点「便民应用 → 查询同名人数」，选择「全国」查询。',
   },
 };
 

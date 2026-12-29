@@ -132,7 +132,7 @@ function SameNameLookupForm({ fullName, initialSource }: { fullName?: string; in
         </label>
         <p className="text-xs text-muted-foreground">{service.agency} · {service.instructions}</p>
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-foreground">官方查询入口（任选其一）</p>
+          <p className="text-xs font-medium text-foreground">官方入口（推荐第一项，打开即可输入姓名）</p>
           {Object.entries(sameNameSources).map(([key, item]) => (
             <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
               <div className="text-xs">
@@ -141,14 +141,14 @@ function SameNameLookupForm({ fullName, initialSource }: { fullName?: string; in
               </div>
               <Button asChild variant={key === source ? 'default' : 'outline'} size="sm">
                 <a href={item.url} target="_blank" rel="noopener noreferrer">
-                  打开查询
+                  {key === 'nationwide' ? '打开平台首页' : '打开查询'}
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </Button>
             </div>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">官方站点由第三方维护，个别地区可能因网络策略拒绝连接；若某个入口打不开，请直接使用上方其他官方入口，或稍后重试。</p>
+        <p className="text-xs text-muted-foreground">公安部全国入口需登录后进入「便民应用 → 查询同名人数」；如需免登录直接查询，请使用上方湖北公安入口。</p>
       </div>
       {value && <SameNameRecordForm key={JSON.stringify([value, source])} name={value} source={source} />}
       <a
@@ -193,7 +193,7 @@ export function SameNameLookupButton({ fullName, compact }: {
             <DialogTitle>查询同名人数</DialogTitle>
             <DialogDescription>复制全名，在所选地区的官方页面查询。</DialogDescription>
           </DialogHeader>
-          {open && <SameNameLookupForm fullName={fullName} initialSource={record?.source ?? 'nationwide'} />}
+          {open && <SameNameLookupForm fullName={fullName} initialSource={record?.source ?? 'hubei'} />}
         </DialogContent>
       </Dialog>
     </span>
