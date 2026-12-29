@@ -1,0 +1,13 @@
+{
+  "asset_version": "poetry-origin-1",
+  "record_count": 10850,
+  "sha256": "d548189786f13058ed41935390e472854558eba84ebd6e8e884bd6f21f2349e2",
+  "field_floors": {
+    "char": 1.0,
+    "title": 1.0,
+    "author": 1.0,
+    "dynasty": 1.0,
+    "sentence": 1.0,
+    "source": 1.0
+  }
+}
