@@ -17,10 +17,17 @@
 - 版本序列连续：当前 `4.3.1`，下一个次版本为 `v4.y`（v4.4.0 系列），不跳主版本。
 - `docs/requirements/V4Y_REQUIREMENTS.md` 是**唯一设计输入**；设计与实现只引用需求编号，不取既有实现的结构、路径、命名或字段作为参考。
 - 设计契约见 `docs/design/V4Y_DESIGN.md`；自研第三方包分层维护见 `docs/design/V4Y_DEPENDENCY_LAYERS.md`。
-- 串行执行「需求 → 设计 → 实现 → 自动化验收 → 门禁 → 发布」；新增门禁断言必须配 `--self-test` 必中/必不中反例。
+- 串行执行「需求 → 设计 → 实现 → 自动化验收 → 门禁 → 确认 → 发布」；新增门禁断言必须配 `--self-test` 必中/必不中反例。
 
 ## 1. 流程
 
+- **阶段确认门禁（C-0…C-6）**：I0–I6 每阶段完成后，产出阶段报告 `tests/acceptance/v4.4.0/evidence/stage-gates/<stage>.json`（`status: awaiting_confirmation`），流程在此**停下等用户确认**，不得自行进入下一阶段。
+  - 用户明确确认后写入同目录 `<stage>.approval.json`，`decision: approve` 且 `target_report_sha256` 与阶段报告一致；无此文件即视为未确认。
+  - AI 不得代签、不得事后补签；「下一步进入 Ix」的陈述与用户疑问句均不构成确认。
+  - 门禁 `check_v4y_stage_gates` 禁止跳过确认；未确认阶段须有 git-bug 未关闭缺陷对应。
+- **缺陷管理**：git-bug 是缺陷编号、存在性、状态与讨论的唯一标准，禁止用其它载体登记、引用或对照缺陷。
+  - 唯一建号入口：`python scripts/bug_create.py --title <不含编号的标题> --body-file <自包含正文>`；编号由脚本从全量实体标题取 max+1，建号后必须回读确认，未回读前禁止进入实现或提交。
+  - 状态变更、关闭与阶段留痕走 webui GraphQL mutation；禁止用 plumbing 手工造实体。
 - 分支策略：`feature/<scope>-<slug>` → `develop` → `main`。
   - `main`：唯一可发布分支，受保护，仅接受来自 `develop` 的合并；版本 tag 只打在 `main`。禁止直接向 `main` 提交。
   - `develop`：集成分支。每次合入前运行 `python scripts/check_repo.py --ci` 与可复现自动化验收，全绿方可合并。

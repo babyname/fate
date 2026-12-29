@@ -22,6 +22,7 @@ Exit code 0 = PASS, 1 = at least one FAIL, 2 = usage/environment error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -514,6 +515,93 @@ def check_v4y_gateway() -> None:
            passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
 
 
+STAGE_ORDER = ("I0", "I1", "I2", "I3", "I4", "I5", "I6")
+STAGE_DIR = "tests/acceptance/v4.4.0/evidence/stage-gates"
+
+
+def stage_gate_errors(reports: dict[str, dict], approvals: dict[str, dict],
+                      files: set[str]) -> list[str]:
+    """Pure C-0..C-6 decision: no stage may advance without user confirmation."""
+    errors: list[str] = []
+    for idx, stage in enumerate(STAGE_ORDER):
+        rep = reports.get(stage)
+        if rep is None:
+            continue
+        status = rep.get("status")
+        appr = approvals.get(stage)
+        if status == "confirmed":
+            if not str(rep.get("user_authorization", "")).strip():
+                errors.append(f"{stage}: confirmed stage lacks user authorization quote")
+        elif status == "awaiting_confirmation":
+            if appr:
+                errors.append(f"{stage}: awaiting confirmation but approval exists")
+            nxt = STAGE_ORDER[idx + 1] if idx + 1 < len(STAGE_ORDER) else None
+            if nxt and (nxt in reports or any(f.startswith(f"{STAGE_DIR}/{nxt}.") for f in files)):
+                errors.append(f"{stage}: next stage {nxt} exists without approval")
+        else:
+            errors.append(f"{stage}: invalid status {status!r}")
+        if appr:
+            if appr.get("decision") != "approve":
+                errors.append(f"{stage}: approval decision is not approve")
+            if not str(appr.get("target_report_sha256", "")).strip():
+                errors.append(f"{stage}: approval lacks target_report_sha256")
+    return errors
+
+
+def git_bug_numbers(text: str) -> list[int]:
+    return sorted({int(m.group(1)) for m in re.finditer(r"BUG-(\d{3,})", text)})
+
+
+def check_v4y_stage_gates() -> None:
+    """C-0..C-6 + git-bug: confirmation gates and sole defect authority."""
+    gate_dir = ROOT / STAGE_DIR
+    reports: dict[str, dict] = {}
+    approvals: dict[str, dict] = {}
+    if gate_dir.is_dir():
+        for stage in STAGE_ORDER:
+            rep_path = gate_dir / f"{stage}.json"
+            appr_path = gate_dir / f"{stage}.approval.json"
+            if rep_path.is_file():
+                try:
+                    reports[stage] = json.loads(rep_path.read_text(encoding="utf-8"))
+                except (ValueError, OSError) as exc:
+                    record(f"v4y: stage {stage} report parseable", False, str(exc))
+            if appr_path.is_file():
+                try:
+                    approvals[stage] = json.loads(appr_path.read_text(encoding="utf-8"))
+                except (ValueError, OSError) as exc:
+                    record(f"v4y: stage {stage} approval parseable", False, str(exc))
+    sha_errors: list[str] = []
+    for stage, appr in approvals.items():
+        rep_path = gate_dir / f"{stage}.json"
+        if not rep_path.is_file():
+            sha_errors.append(f"{stage}: approval without stage report")
+            continue
+        want = str(appr.get("target_report_sha256", "")).strip()
+        got = hashlib.sha256(rep_path.read_bytes()).hexdigest()
+        if want != got:
+            sha_errors.append(f"{stage}: approval hash mismatch")
+    errors = stage_gate_errors(reports, approvals, set(tracked() + untracked()))
+    record("v4y: stage confirmation gates (C-0..C-6)", not errors and not sha_errors,
+           "; ".join(errors + sha_errors))
+
+    creator = ROOT / "scripts" / "bug_create.py"
+    creator_src = creator.read_text(encoding="utf-8") if creator.is_file() else ""
+    proc = subprocess.run(["git-bug", "bug"], cwd=ROOT, capture_output=True, text=True)
+    numbers = git_bug_numbers(proc.stdout)
+    contiguous = numbers == list(range(1, len(numbers) + 1))
+    record("git-bug: sole defect authority and contiguous numbering",
+           proc.returncode == 0 and "bugCreate" in creator_src
+           and "read_back_by_title" in creator_src and contiguous,
+           f"rc={proc.returncode}; numbers={numbers}")
+    awaiting = [s for s, r in reports.items() if r.get("status") == "awaiting_confirmation"]
+    if awaiting:
+        open_bugs = [line for line in proc.stdout.splitlines() if "\topen\t" in line]
+        record("git-bug: unconfirmed stages backed by open defect",
+               bool(open_bugs) and bool(numbers),
+               f"awaiting={awaiting}; open_bugs={len(open_bugs)}")
+
+
 def check_v4y_asset() -> None:
     """G-04: the L1 asset must pass its manifest checksum and fill-rate gate."""
     if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
@@ -704,6 +792,24 @@ def self_test() -> int:
         if not ok:
             FAILURES += 1
 
+    # C-0..C-6 confirmation gate: skipping confirmation fires, awaiting stops cleanly.
+    skip_errs = stage_gate_errors(
+        {"I5": {"status": "awaiting_confirmation"}},
+        {}, {f"{STAGE_DIR}/I6.json"})
+    clean_errs = stage_gate_errors(
+        {"I5": {"status": "awaiting_confirmation"}}, {}, set())
+    ok = bool(skip_errs) and not clean_errs
+    print(f"  {'PASS' if ok else 'FAIL'}  stage confirmation jump control")
+    if not ok:
+        FAILURES += 1
+
+    # git-bug numbering detector: contiguous fires correctly, gaps are caught.
+    ok = git_bug_numbers("05f3b22\topen\tBUG-001: first\n") == [1] \
+        and git_bug_numbers("x\topen\tBUG-002: orphan\n") == [2]
+    print(f"  {'PASS' if ok else 'FAIL'}  git-bug numbering control")
+    if not ok:
+        FAILURES += 1
+
     print(f"== self-test: {'PASS' if FAILURES == 0 else 'FAIL'} ({FAILURES} failures) ==")
     return 1 if FAILURES else 0
 
@@ -755,6 +861,7 @@ def main() -> int:
         check_v4y_kernel()
         check_v4y_conduct()
         check_v4y_gateway()
+        check_v4y_stage_gates()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)

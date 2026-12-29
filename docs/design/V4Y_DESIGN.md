@@ -216,4 +216,14 @@ book, err := engine.Run(ctx, fate.RunRequest{Surname: "...", BornAt: "...", Sex:
 | I5 L4 适配 | `gateway/` 三入口 | 三入口同输入结果一致 |
 | I6 门禁与发布 | 全部 G-01…G-10 + 交叉构建 | 门禁全绿、证据落盘、版本一致 |
 
-**禁止跳跃**：未完成 I0/I1 不得进入实现；未通过对应门禁不得宣称阶段完成。
+### 9.1 阶段确认门禁（C-0…C-6）
+
+每个阶段完成判据通过后，必须执行确认门禁，不得自动连续推进：
+
+| 门禁 | 落点 | 判据 |
+|---|---|---|
+| C-0…C-6 | `tests/acceptance/v4.4.0/evidence/stage-gates/<stage>.json` | 阶段报告含真实门禁结果、证据路径、状态 `awaiting_confirmation` 与报告 SHA-256 |
+| 用户确认 | 同目录 `<stage>.approval.json` | 仅用户明确确认后写入；`decision: approve` 且 `target_report_sha256` 与阶段报告一致 |
+| 跳跃阻断 | `scripts/check_repo.py::check_v4y_stage_gates` | 存在 I(n+1) 报告或实现制品而 I(n) 无批准记录即 FAIL；未确认阶段须有 git-bug 未关闭缺陷 |
+
+**禁止跳跃**：未完成 I0/I1 不得进入实现；未通过对应门禁不得宣称阶段完成；未获用户确认不得进入下一阶段。缺陷唯一载体为 git-bug，建号与回读按 `scripts/bug_create.py` 执行。
