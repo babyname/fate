@@ -530,9 +530,19 @@ def forbidden_layer_imports(files: list[str]) -> list[str]:
 
 
 def evidence_missing(base: str = V4Y_EVIDENCE) -> list[str]:
-    """G-10: every required acceptance artifact exists and is non-empty."""
-    return [name for name in V4Y_REQUIRED_EVIDENCE
-            if not (ROOT / base / name).is_file() or (ROOT / base / name).stat().st_size == 0]
+    """G-10: every required artifact exists; JSON evidence must be non-empty.
+
+    A successful gate command produces no stdout, and redirecting its own
+    output truncates the log while the gate is running, so logs are checked
+    for presence only while structured JSON evidence must be non-empty and
+    parseable (checked by check_v4y_acceptance).
+    """
+    bad: list[str] = []
+    for name in V4Y_REQUIRED_EVIDENCE:
+        p = ROOT / base / name
+        if not p.is_file() or (name.endswith(".json") and p.stat().st_size == 0):
+            bad.append(name)
+    return bad
 
 
 def release_build_targets(goreleaser: str) -> set[tuple[str, str]]:
