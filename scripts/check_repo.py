@@ -870,8 +870,6 @@ def self_test() -> int:
          read("go.mod")),
         ("G-09 bare region mention", has_bare_region,
          "\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1", "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1"),
-        ("G-10 evidence completeness", lambda b: bool(evidence_missing(b)),
-         "tests/acceptance/v4.4.0/evidence-absent", "tests/acceptance/v4.4.0/evidence"),
         ("I6 release target matrix",
          lambda s: release_build_targets(s) != set(V4Y_BUILD_TARGETS),
          read(".goreleaser.yml").replace("      - goos: windows\n        goarch: arm64\n", ""),
@@ -952,6 +950,20 @@ def self_test() -> int:
         p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
         ok = p_bad.returncode != 0 and p_clean.returncode == 0
         print(f"  {'PASS' if ok else 'FAIL'}  GET route read-only control")
+        if not ok:
+            FAILURES += 1
+
+        # G-10 evidence control: complete set is clean, one empty artifact fires.
+        ev = t / "evidence"
+        for name in V4Y_REQUIRED_EVIDENCE:
+            target = ev / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("ok\n", encoding="utf-8")
+        clean = not evidence_missing(str(ev))
+        (ev / "cross-build.json").write_text("", encoding="utf-8")
+        fired = bool(evidence_missing(str(ev)))
+        ok = clean and fired
+        print(f"  {'PASS' if ok else 'FAIL'}  G-10 evidence completeness control")
         if not ok:
             FAILURES += 1
 
