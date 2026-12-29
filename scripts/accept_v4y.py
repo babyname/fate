@@ -51,6 +51,60 @@ def run_json(name: str, argv: list[str], dest: str,
     return payload
 
 
+def golden_drift_control() -> dict:
+    """Positive control: a one-byte drift must fail verification and be reported."""
+    snap = ROOT / "golden/testdata/candidates-1000.golden.json"
+    original = snap.read_bytes()
+    try:
+        mutated = bytearray(original)
+        marker = b'"score": '
+        idx = mutated.find(marker)
+        if idx >= 0:
+            pos = idx + len(marker)
+            digit = mutated[pos]
+            if 48 <= digit <= 57:
+                mutated[pos] = 48 + ((digit - 48 + 1) % 10)
+            else:
+                mutated[pos] = ord("1")
+        else:
+            mutated[0] ^= 1
+        snap.write_bytes(bytes(mutated))
+        probe = run("golden drift probe", ["go", "run", "./cmd/goldenctl", "-mode", "verify"])
+        try:
+            body = json.loads(probe["stdout"])
+        except ValueError:
+            body = {}
+        ok = probe["rc"] != 0 and body.get("passes") is not True and bool(body.get("diffs"))
+    finally:
+        snap.write_bytes(original)
+    restored = run("golden restore verify", ["go", "run", "./cmd/goldenctl", "-mode", "verify"])
+    try:
+        restored_body = json.loads(restored["stdout"])
+    except ValueError:
+        restored_body = {}
+    ok = ok and restored["rc"] == 0 and restored_body.get("passes") is True
+    (EV / "golden-drift-control.json").write_text(json.dumps(
+        {"passes": ok, "drift_rc": probe["rc"], "drift_diffs": body.get("diffs", []),
+         "restore_rc": restored["rc"], "restore_passes": restored_body.get("passes")},
+        ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"name": "golden drift control", "rc": 0 if ok else 1, "passes": ok}
+
+
+def approve_guard_control() -> dict:
+    """Positive control: baseline cannot be updated without an approval record."""
+    p = run("approve guard probe",
+            ["go", "run", "./cmd/goldenctl", "-mode", "approve", "-reason", "probe"])
+    try:
+        body = json.loads(p["stdout"])
+    except ValueError:
+        body = {}
+    ok = p["rc"] != 0 and "approve requires" in str(body.get("error", ""))
+    (EV / "golden-approve-guard.json").write_text(json.dumps(
+        {"passes": ok, "rc": p["rc"], "error": body.get("error", "")},
+        ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"name": "golden approve guard", "rc": 0 if ok else 1, "passes": ok}
+
+
 def main() -> int:
     results: list[dict] = []
     for pkg, log in (("./asset/...", "asset-test.log"),
@@ -84,6 +138,14 @@ def main() -> int:
         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     results.append({"name": "cross-build matrix", "rc": 0 if cross_ok else 1,
                     "passes": cross_ok, "targets": build_rows})
+
+    results.append(run_json(
+        "golden fixed results", ["go", "run", "./cmd/goldenctl", "-mode", "verify"],
+        "golden-verify.json",
+        lambda d: d.get("passes") is True and d.get("entries") == 1000
+        and d.get("repeated_identical") is True and not d.get("failed_checks")))
+    results.append(golden_drift_control())
+    results.append(approve_guard_control())
 
     for name in ("gate-self-test.log", "gate-full.log", "gate-ci.log"):
         if not (EV / name).is_file() or (EV / name).stat().st_size == 0:
