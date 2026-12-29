@@ -461,6 +461,20 @@ def has_v4y_legacy_ref(text: str) -> bool:
     return bool(V4Y_LEGACY_RE.search(text))
 
 
+def check_v4y_asset() -> None:
+    """G-04: the L1 asset must pass its manifest checksum and fill-rate gate."""
+    if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
+        return
+    proc = subprocess.run(
+        ["go", "run", "./cmd/assetctl",
+         "-asset", "asset/testdata/lexicon-golden.json",
+         "-manifest", "asset/testdata/MANIFEST.json", "-gate"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    record("v4y: L1 asset passes manifest checksum and fill-rate gate",
+           proc.returncode == 0, proc.stderr.strip()[:300] or f"rc={proc.returncode}")
+
+
 def check_v4y_process(files: list[str]) -> None:
     """Enforce the v4.y process contract on text files.
 
@@ -639,6 +653,7 @@ def main() -> int:
         check_architecture()
         check_versions()
         check_v4y_process(tracked() + untracked())
+        check_v4y_asset()
         check_acceptance_assets()
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
