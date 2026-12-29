@@ -72,6 +72,7 @@ type NameResult struct {
 	ZhouYi       *ZhouYiBasic   `json:"zhou_yi"`
 	Bazi         *BaziBasic     `json:"bazi,omitempty"`
 	WuXing       *WuXingSection `json:"wu_xing,omitempty"`
+	Zodiac       *ZodiacSection `json:"zodiac,omitempty"`
 	Score        float64        `json:"score"`
 	Grade        string         `json:"grade"`
 	ScoreDetail  ScoreDetail    `json:"score_detail"`
@@ -100,6 +101,16 @@ type BaziBasic struct {
 	NaYin         [4]string `json:"na_yin"`
 	Zodiac        string    `json:"zodiac"`
 	Constellation string    `json:"constellation"`
+}
+
+type ZodiacSection struct {
+	Zodiac         string   `json:"zodiac"`
+	Branch         string   `json:"branch"`
+	AssetVersion   string   `json:"asset_version"`
+	FavoredCovered bool     `json:"favored_covered"`
+	FavoredChars   []string `json:"favored_chars"`
+	TabooChars     []string `json:"taboo_chars"`
+	Note           string   `json:"note"`
 }
 
 type WuXingSection struct {

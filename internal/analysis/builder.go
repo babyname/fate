@@ -1,12 +1,13 @@
-﻿// Package analysis provides name analysis and report generation.
+// Package analysis provides name analysis and report generation.
 package analysis
 
 import (
 	"fmt"
 	"sort"
 
-	"github.com/babyname/fate/v4/internal/chronosfate"
+	"github.com/babyname/fate/v4/asset"
 	"github.com/babyname/fate/v4/ent"
+	"github.com/babyname/fate/v4/internal/chronosfate"
 	"github.com/babyname/fate/v4/internal/rating"
 	"github.com/babyname/fate/v4/internal/wuge"
 	"github.com/babyname/fate/v4/internal/wuxing"
@@ -177,6 +178,7 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 		ZhouYi:       zhouyiResult,
 		Bazi:         buildBaziSection(fateData),
 		WuXing:       buildWuXingSection(fateData),
+		Zodiac:       buildZodiacSection(fateData, c1, c2),
 		Score:        nr.TotalScore,
 		Grade:        nr.Grade,
 		ScoreDetail:  scoreDetail,
@@ -246,4 +248,43 @@ func buildWuXingSection(fateData *chronosfate.FateData) *WuXingSection {
 		ws.Analysis = fateData.GeJuInfo.Analysis
 	}
 	return ws
+}
+
+func buildZodiacSection(fateData *chronosfate.FateData, c1, c2 *ent.Character) *ZodiacSection {
+	if fateData == nil || fateData.BaziInfo.Zodiac == "" {
+		return nil
+	}
+	table, _, err := asset.EmbeddedZodiac()
+	if err != nil {
+		return nil
+	}
+	zodiac := fateData.BaziInfo.Zodiac
+	rec, ok := table.LookupZodiac(zodiac)
+	if !ok {
+		return nil
+	}
+	zs := &ZodiacSection{
+		Zodiac:         zodiac,
+		Branch:         rec.Branch,
+		AssetVersion:   table.Version(),
+		FavoredCovered: rec.FavoredCovered,
+		FavoredChars:   []string{},
+		TabooChars:     []string{},
+	}
+	for _, c := range []*ent.Character{c1, c2} {
+		if c == nil {
+			continue
+		}
+		fav, taboo, _ := table.Hit(rec.Branch, c.Char)
+		if fav {
+			zs.FavoredChars = append(zs.FavoredChars, c.Char)
+		}
+		if taboo {
+			zs.TabooChars = append(zs.TabooChars, c.Char)
+		}
+	}
+	if !rec.FavoredCovered {
+		zs.Note = "该生肖喜用字资料未覆盖，当前仅使用忌用字与生肖五行评估"
+	}
+	return zs
 }

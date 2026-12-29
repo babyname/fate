@@ -142,7 +142,7 @@ export function ExploreSection({ taskId, surname }: ExploreSectionProps) {
                 {surname}{entry.char1}{entry.char2}
               </span>
               <span className="text-sm font-mono text-muted-foreground">
-                {entry.score.toFixed(0)}分
+                {entry.score.toFixed(2)}分
               </span>
             </div>
             <div className="flex items-center gap-1.5">

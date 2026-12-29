@@ -18,9 +18,10 @@ const (
 
 // Engine is the shared facade used by every adapter.
 type Engine struct {
-	view  *asset.LexiconView
-	spec  spec.Specification
-	store *conduct.Store
+	view        *asset.LexiconView
+	spec        spec.Specification
+	store       *conduct.Store
+	zodiacTaboo *asset.ZodiacTable
 }
 
 // NewEngine binds an explicit specification and result ledger capacity.
@@ -32,7 +33,19 @@ func NewEngine(view *asset.LexiconView, s spec.Specification, maxLive int, ttl i
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{view: view, spec: s, store: store}, nil
+	taboo, _, err := asset.EmbeddedZodiac()
+	if err != nil {
+		return nil, err
+	}
+	return &Engine{view: view, spec: s, store: store, zodiacTaboo: taboo}, nil
+}
+
+// ZodiacTabooVersion returns the version of the embedded zodiac asset.
+func (e *Engine) ZodiacTabooVersion() string {
+	if e.zodiacTaboo == nil {
+		return ""
+	}
+	return e.zodiacTaboo.Version()
 }
 
 // NewDefaultEngine uses the single default specification from the core.
@@ -49,6 +62,9 @@ func (e *Engine) Run(req conduct.RunRequest) (conduct.RunOutcome, error) {
 	if req.Specification == nil {
 		s := e.spec
 		req.Specification = &s
+	}
+	if req.ZodiacTaboo == nil {
+		req.ZodiacTaboo = e.zodiacTaboo
 	}
 	return conduct.Run(e.view, req)
 }

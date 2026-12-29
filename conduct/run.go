@@ -26,6 +26,7 @@ type RunRequest struct {
 	ZodiacBranch    string              `json:"zodiac_branch,omitempty"`
 	AvoidGlyphs     []string            `json:"avoid_glyphs,omitempty"`
 	RequireGlyphs   []string            `json:"require_glyphs,omitempty"`
+	ZodiacTaboo     *asset.ZodiacTable  `json:"-"`
 	Specification   *spec.Specification `json:"specification,omitempty"`
 }
 
@@ -78,6 +79,7 @@ func Resolve(view *asset.LexiconView, req RunRequest) (kernel.Profile, *asset.Le
 		SurnameStrokes:  req.SurnameStrokes,
 		FavoredElements: sortedUnique(req.FavoredElements),
 		ZodiacBranch:    strings.TrimSpace(req.ZodiacBranch),
+		ZodiacTaboo:     req.ZodiacTaboo,
 	}
 	return profile, view.Restrict(allowed), nil
 }

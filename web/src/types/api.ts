@@ -98,6 +98,16 @@ export interface WuXingSection {
   analysis: string
 }
 
+export interface ZodiacSection {
+  zodiac: string
+  branch: string
+  asset_version: string
+  favored_covered: boolean
+  favored_chars: string[]
+  taboo_chars: string[]
+  note: string
+}
+
 export interface ZhouYiBasic {
   ben_gua_name: string
   ben_gua_desc: string
@@ -147,6 +157,7 @@ export interface NameResult {
   zhou_yi: ZhouYiBasic
   bazi?: BaziBasic
   wu_xing?: WuXingSection
+  zodiac?: ZodiacSection
   score: number
   grade: string
   score_detail: ScoreDetail
