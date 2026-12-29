@@ -407,26 +407,26 @@ type ScoreWeights struct {
 ```mermaid
 graph LR
     subgraph cmd接口
-        Main[main()]
+        Main["main()"]
     end
     
     subgraph config接口
-        LoadConfig[LoadConfig()]
-        GetConfig[GetConfig()]
+        LoadConfig["LoadConfig()"]
+        GetConfig["GetConfig()"]
     end
     
     subgraph chronos接口
-        GetFateData[GetFateData()]
+        GetFateData["GetFateData()"]
     end
     
     subgraph naming接口
-        FilterNames[FilterNames()]
-        RateNames[RateNames()]
-        RecommendNames[RecommendNames()]
+        FilterNames["FilterNames()"]
+        RateNames["RateNames()"]
+        RecommendNames["RecommendNames()"]
     end
     
     subgraph analysis接口
-        FormatOutput[FormatOutput()]
+        FormatOutput["FormatOutput()"]
     end
     
     Main --> LoadConfig
