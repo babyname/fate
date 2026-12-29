@@ -20,6 +20,13 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 	f1 := c1.ScienceStroke
 	f2 := c2.ScienceStroke
 
+	poetryTable, _, poetryErr := asset.EmbeddedPoetry()
+	if poetryErr != nil {
+		poetryTable = nil
+	}
+	poetry1, hasPoetry1 := poetryOriginFor(poetryTable, c1.Char)
+	poetry2, hasPoetry2 := poetryOriginFor(poetryTable, c2.Char)
+
 	ge := wuge.CalcWuGe(l1, l2, f1, f2)
 	tianGe := ge.TianGe()
 	renGe := ge.RenGe()
@@ -106,7 +113,8 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 			Radical:           c1.Radical,
 			Meaning:           c1.Meaning,
 			IsXiYong:          isXiYong1,
-			HasPoetry:         c1.HasPoetry,
+			HasPoetry:         hasPoetry1,
+			PoetryOrigin:      poetry1,
 		},
 		Char2: CharInfo{
 			Char:              c2.Char,
@@ -120,7 +128,8 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 			Radical:           c2.Radical,
 			Meaning:           c2.Meaning,
 			IsXiYong:          isXiYong2,
-			HasPoetry:         c2.HasPoetry,
+			HasPoetry:         hasPoetry2,
+			PoetryOrigin:      poetry2,
 		},
 		WuGe: &WuGeResult{
 			TianGe: GeItem{
@@ -183,8 +192,25 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 		Grade:        nr.Grade,
 		ScoreDetail:  scoreDetail,
 		Interpret:    nr.Interpret,
-		HasPoetry:    c1.HasPoetry || c2.HasPoetry,
+		HasPoetry:    hasPoetry1 || hasPoetry2,
 	}
+}
+
+func poetryOriginFor(table *asset.PoetryTable, char string) (*PoetryOrigin, bool) {
+	if table == nil {
+		return nil, false
+	}
+	o, ok := table.Lookup(char)
+	if !ok {
+		return nil, false
+	}
+	return &PoetryOrigin{
+		Title:    o.Title,
+		Author:   o.Author,
+		Dynasty:  o.Dynasty,
+		Sentence: o.Sentence,
+		Type:     o.Type,
+	}, true
 }
 
 // CollectTopNames collects name results from the given sources, optionally filters them,
