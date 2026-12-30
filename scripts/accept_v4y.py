@@ -171,6 +171,10 @@ def main() -> int:
         "real user-flow three issues", [sys.executable, "scripts/verify_user_three_issues.py"],
         "user-three-issues-acceptance.json",
         lambda d: d.get("passes") is True and len(d.get("checks", {})) >= 5))
+    results.append(run_json_file(
+        "date-time picker and same-name dialog", [sys.executable, "scripts/verify_bug009_010.py"],
+        "bug009-010-acceptance.json",
+        lambda d: d.get("passes") is True and len(d.get("checks", {})) >= 7))
     results.append(run_json(
         "same-name external links",
         [sys.executable, "scripts/check_same_name_links.py",
