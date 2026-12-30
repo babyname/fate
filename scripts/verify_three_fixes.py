@@ -4,7 +4,8 @@
 
 1. First generation is asynchronous with an immediate first preview batch and
    progressive insertion (no blocking 15-45s spinner).
-2. 精选好名 / 更多推荐 / 候选名册 / 探索更多 are disjoint by rank partition.
+2. 精选好名 / 更多推荐 / 候选名册 are disjoint; the unified catalogue covers
+   all 9993 remaining ranks with poetry filtering and page-based pagination.
 3. Same-name lookup official links are direct service pages and verified in
    both HTTP and a real browser.
 
@@ -142,10 +143,18 @@ def main() -> int:
               len(f_names) == 7 and len(c_names) == 20 and not (f_names & c_names)
               and featured["names"][0]["rank"] == 1
               and catalogue["names"][0]["rank"] == 8
-              and catalogue["total"] == 993,
+              and catalogue["total"] == 9993,
               {"featured_count": len(f_names), "catalogue_total": catalogue["total"],
                "first_catalogue_rank": catalogue["names"][0]["rank"],
                "overlap": len(f_names & c_names)})
+        last_page = get(base, f"/api/v1/names?task_id={tid}&page=50&size=200&start=7")
+        poetry = get(base, f"/api/v1/names?task_id={tid}&page=1&size=20&start=7&has_poetry=true")
+        check("unified catalogue pages through all 9993 ranks and filters by poetry",
+              len(last_page["names"]) == 193 and last_page["page"] == 50
+              and poetry["total"] > 0 and poetry["total"] < 9993
+              and all(n["char1"]["has_poetry"] or n["char2"]["has_poetry"] for n in poetry["names"]),
+              {"last_page_count": len(last_page["names"]), "last_page": last_page["page"],
+               "poetry_total": poetry["total"], "poetry_sample": len(poetry["names"])})
         check("explore pool is disjoint, idempotent and paginated",
               explore1["total"] == 9000 and len(e1) == 20 and e1 == e2
               and not (e_full & c_names) and not (e_full & f_names)
@@ -169,7 +178,7 @@ def main() -> int:
         )
         ui_path = EV / "three-fixes-ui.json"
         ui_report = json.loads(ui_path.read_text(encoding="utf-8")) if ui_path.is_file() else {}
-        check("real browser renders progress, progressive results and disjoint tabs",
+        check("real browser renders progress, progressive results and single catalogue",
               ui.returncode == 0 and ui_report.get("passes") is True,
               {"rc": ui.returncode, "report": ui_report, "stderr": ui.stderr[-400:]})
 

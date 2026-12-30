@@ -19,10 +19,9 @@ import (
 	"github.com/babyname/fate/v4/internal/repository"
 )
 
-// catalogueLimit is the rank boundary between the ranked candidate catalogue
-// (候选名册, page-based) and the exploration pool (探索更多, seeded sample).
-// The two partitions are disjoint by construction and never depend on mutable
-// server-side "shown" state.
+// catalogueLimit is the rank boundary of the /api/v1/explore API pool (seeded
+// sample beyond the top 1000). The Web UI no longer exposes a separate explore
+// tab: /api/v1/names serves the entire ranked catalogue with optional filters.
 const catalogueLimit = 1000
 
 type Handler struct {
@@ -571,23 +570,17 @@ func (h *Handler) handleNames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	catalogueEnd := min(catalogueLimit, snap.result.ExcellentTable.Len())
-	available := max(0, catalogueEnd-start)
-	if available == 0 {
-		writeJSON(w, 200, map[string]any{
-			"task_id": taskID, "state": "done", "names": []analysis.NameResult{},
-			"page": 1, "size": pageSize, "start": start, "total": 0,
-			"catalogue_limit": catalogueEnd,
-		})
-		return
+	catalogueEnd := snap.result.ExcellentTable.Len()
+	var filter func(fate.ExcellentEntry) bool
+	if r.URL.Query().Get("has_poetry") == "true" {
+		filter = func(e fate.ExcellentEntry) bool { return e.HasPoetry }
 	}
-	totalPages := (available-1)/pageSize + 1
-	if page > totalPages {
-		page = totalPages
+	pageOffset := (page - 1) * pageSize
+	pagedNames, available := snap.result.CandidatesFiltered(start, pageOffset, pageSize, filter)
+	if totalPages := (available-1)/pageSize + 1; page > totalPages {
+		page = max(1, totalPages)
+		pagedNames, available = snap.result.CandidatesFiltered(start, (page-1)*pageSize, pageSize, filter)
 	}
-	offset := start + (page-1)*pageSize
-	limit := min(pageSize, catalogueEnd-offset)
-	pagedNames := snap.result.Candidates(offset, limit)
 	if pagedNames == nil {
 		pagedNames = []analysis.NameResult{}
 	}

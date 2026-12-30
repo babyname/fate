@@ -131,22 +131,25 @@ try {
   const doneRows = timeline.at(-1)?.rows ?? 0;
   await shot('user-flow-results.png');
 
-  // Catalogue names, then real mouse click on Explore tab.
-  const catalogueNames = await evaluate("[...document.querySelectorAll('tbody tr td span.font-serif')].map(s=>s.textContent.trim())");
-  await clickAt('探索更多');
-  await sleep(1000);
-  const explore = await evaluate(`(() => ({
-    hint: document.body.innerText.match(/[^\\n]*1001[^\\n]*/)?.[0] || '',
-    cards: [...document.querySelectorAll('button.glass-card-hover')].map(b => b.textContent.trim().slice(0, 20)),
+  // Single catalogue: real mouse click on poetry filter, then page navigation.
+  const featuredNames = await evaluate("[...document.querySelectorAll('button.glass-card-hover h3')].map(s=>s.textContent.trim())");
+  const catalogueHeader = await evaluate("document.body.innerText.match(/候选名册[^\\n]*/)?.[0] || ''");
+  const duplicateTabs = await evaluate("document.querySelectorAll('[role=\"tab\"]').length");
+  await clickAt('全部候选');
+  await sleep(600);
+  const poetry = await evaluate(`(() => ({
+    hint: document.body.innerText.match(/候选名册[^\\n]*/)?.[0] || '',
+    names: [...document.querySelectorAll('tbody tr td span.font-serif')].map(s=>s.textContent.trim()),
   }))()`);
-  await shot('user-flow-explore.png');
-  const overlap = explore.cards.filter((c) => catalogueNames.some((n) => c.includes(n)));
+  await shot('user-flow-unified-catalogue.png');
+  const overlap = poetry.names.filter((n) => featuredNames.includes(n));
 
   const checks = {
     firstPreviewFastAndSubstantial: Boolean(firstRows && firstRows.ms <= 2000 && firstRows.rows >= 20),
     progressiveInsertionContinuous: growthSteps >= 3,
     noShrinkOnCompletion: doneRows >= maxPreviewRows && doneRows >= 100,
-    exploreDisjointByRealMouseClick: explore.hint.includes('1001') && explore.cards.length >= 6 && overlap.length === 0,
+    singleCatalogueWithPoetryFilter: duplicateTabs === 0 && catalogueHeader.includes('共 9993 个')
+      && poetry.hint.includes('（诗词优先）') && poetry.names.length > 0 && overlap.length === 0,
     sameNameDefaultDirectEntry: sameName.selectedScope.includes('湖北公安')
       && sameName.links[0]?.href.includes('wsgaj.chutianyun.gov.cn')
       && sameName.links.some((a) => a.href.includes('ywtb.mps.gov.cn') && a.text.includes('打开平台首页')),
@@ -155,7 +158,8 @@ try {
     firstPreviewMs: firstRows?.ms ?? null,
     firstPreviewRows: firstRows?.rows ?? 0,
     doneMs, growthSteps, maxPreviewRows, doneRows,
-    exploreHint: explore.hint, exploreCards: explore.cards.length, overlapCount: overlap.length,
+    catalogueHeader, duplicateTabs, poetryHint: poetry.hint,
+    poetryRows: poetry.names.length, overlapCount: overlap.length,
     sameNameSelectedScope: sameName.selectedScope, sameNameFirstHref: sameName.links[0]?.href,
   };
   const passes = Object.values(checks).every(Boolean);

@@ -52,6 +52,32 @@ func (r *GenerateResult) Candidates(offset, limit int) []NameResult {
 	return r.TopNames[offset : offset+min(limit, len(r.TopNames)-offset)]
 }
 
+// CandidatesFiltered returns a filtered page of scored candidates and the
+// total number of matches after skipping the first `skip` ranked entries.
+func (r *GenerateResult) CandidatesFiltered(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]NameResult, int) {
+	if r.catalogue != nil {
+		return r.catalogue.CandidatesFiltered(skip, pageOffset, limit, filter)
+	}
+	base := min(max(skip, 0), len(r.TopNames))
+	matched := make([]NameResult, 0, len(r.TopNames)-base)
+	for _, name := range r.TopNames[base:] {
+		if filter == nil || filter(ExcellentEntry{
+			Char1:     name.Char1.Char,
+			Char2:     name.Char2.Char,
+			Score:     name.Score,
+			HasPoetry: name.Char1.HasPoetry || name.Char2.HasPoetry,
+		}) {
+			matched = append(matched, name)
+		}
+	}
+	total := len(matched)
+	if pageOffset < 0 || pageOffset >= total || limit <= 0 {
+		return []NameResult{}, total
+	}
+	end := min(pageOffset+limit, total)
+	return matched[pageOffset:end], total
+}
+
 // Candidate looks up the full scored result for a generated pair of given-name characters.
 func (r *GenerateResult) Candidate(first, second string) (NameResult, bool) {
 	for _, name := range r.TopNames {

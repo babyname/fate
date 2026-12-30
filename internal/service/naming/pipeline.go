@@ -266,6 +266,21 @@ func (r *GenerateResult) Candidates(offset, limit int) []analysis.NameResult {
 	return names
 }
 
+// CandidatesFiltered builds full results for a filtered page of the finalized table.
+func (r *GenerateResult) CandidatesFiltered(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]analysis.NameResult, int) {
+	entries, total := r.ExcellentTable.FilteredPage(skip, pageOffset, limit, filter)
+	if len(entries) == 0 {
+		return []analysis.NameResult{}, total
+	}
+	names := make([]analysis.NameResult, 0, len(entries))
+	for i, entry := range entries {
+		if name, ok := r.buildCandidate(entry, skip+pageOffset+i+1); ok {
+			names = append(names, name)
+		}
+	}
+	return names, total
+}
+
 // Candidate finds a generated pair and builds its full result with its catalogue rank.
 func (r *GenerateResult) Candidate(first, second string) (analysis.NameResult, bool) {
 	for i, entry := range r.ExcellentTable.AllEntries() {

@@ -42,12 +42,13 @@ export const api = {
     return request(`/result?task_id=${taskId}`);
   },
 
-  getNames(taskId: string, page: number = 1, size: number = 20, start: number = 0): Promise<NamesResponse> {
+  getNames(taskId: string, page: number = 1, size: number = 20, start: number = 0, hasPoetry: boolean = false): Promise<NamesResponse> {
     const params = new URLSearchParams();
     params.set('task_id', taskId);
     params.set('page', String(page));
     params.set('size', String(size));
     if (start > 0) params.set('start', String(start));
+    if (hasPoetry) params.set('has_poetry', 'true');
     return request(`/names?${params.toString()}`);
   },
 
