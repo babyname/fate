@@ -68,7 +68,7 @@
 |---|---|
 | 无兄弟目录替换 | `go.mod` 中不存在 `replace <mod> => ../` |
 | 自研包版本锁定 | `chronos/v2` 与 `yi` 均为 tagged semver，且与本矩阵一致 |
-| 方向隔离 | `kernel/`、`conduct/` 不 import `L0-TOOL` 或任何存储/网络包 |
+| 方向隔离 | `golden/oracle/kernel/`、`golden/oracle/conduct/` 不 import `L0-TOOL` 或任何存储/网络包 |
 | 资产只读 | 运行期源码不 import 数据采集与清洗包 |
 
 ---

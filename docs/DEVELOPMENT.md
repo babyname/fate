@@ -350,22 +350,23 @@ func main() {
 
 ```
 fate/
-├── cmd/                # 命令行入口
+├── asset/              # 只读资产层（生肖忌字、诗词出处与清单校验）
+├── cmd/                # 生产入口
 │   ├── console/        #   主 CLI
 │   ├── server/         #   Web 服务
 │   └── dbinit/         #   数据库初始化（从 resources/character.json 建库）
 ├── config/             # 配置定义
-├── docs/               # 文档 & 截图
+├── docs/               # 当前契约、截图与 archive/ 历史设计档案
 ├── ent/                # Ent Schema & 生成代码
-├── internal/           # 内部包
+├── golden/             # 冻结结果基线 + oracle/ 只读校验器
+├── internal/           # 唯一生产实现链路
 │   ├── chronosfate/    #   chronos 适配层
 │   ├── http/           #   HTTP API
 │   └── ...
-├── model/              # 数据模型
 ├── resources/          # 嵌入式资源
 │   ├── character.json  #   汉字元数据库
 │   └── static/         #   Web 前端构建产物
-├── scripts/            # 构建脚本
+├── scripts/            # 门禁、验收与脚本集（maintenance/ 为一次性维护工具）
 └── web/                # React 前端源码
     └── src/
         ├── components/ # UI 组件

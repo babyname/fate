@@ -83,7 +83,7 @@ def golden_drift_control() -> dict:
         else:
             mutated[0] ^= 1
         snap.write_bytes(bytes(mutated))
-        probe = run("golden drift probe", ["go", "run", "./cmd/goldenctl", "-mode", "verify"])
+        probe = run("golden drift probe", ["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "verify"])
         try:
             body = json.loads(probe["stdout"])
         except ValueError:
@@ -91,7 +91,7 @@ def golden_drift_control() -> dict:
         ok = probe["rc"] != 0 and body.get("passes") is not True and bool(body.get("diffs"))
     finally:
         snap.write_bytes(original)
-    restored = run("golden restore verify", ["go", "run", "./cmd/goldenctl", "-mode", "verify"])
+    restored = run("golden restore verify", ["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "verify"])
     try:
         restored_body = json.loads(restored["stdout"])
     except ValueError:
@@ -107,7 +107,7 @@ def golden_drift_control() -> dict:
 def approve_guard_control() -> dict:
     """Positive control: baseline cannot be updated without an approval record."""
     p = run("approve guard probe",
-            ["go", "run", "./cmd/goldenctl", "-mode", "approve", "-reason", "probe"])
+            ["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "approve", "-reason", "probe"])
     try:
         body = json.loads(p["stdout"])
     except ValueError:
@@ -122,23 +122,23 @@ def approve_guard_control() -> dict:
 def main() -> int:
     results: list[dict] = []
     for pkg, log in (("./asset/...", "asset-test.log"),
-                     ("./kernel/...", "kernel-test.log"),
-                     ("./conduct/...", "conduct-test.log"),
-                     ("./gateway/...", "gateway-test.log")):
+                     ("./golden/oracle/kernel/...", "kernel-test.log"),
+                     ("./golden/oracle/conduct/...", "conduct-test.log"),
+                     ("./golden/oracle/gateway/...", "gateway-test.log")):
         results.append(run(f"go test {pkg}", ["go", "test", pkg], log))
 
     results.append(run_json(
         "asset manifest gate",
-        ["go", "run", "./cmd/assetctl", "-asset", "asset/testdata/lexicon-golden.json",
-         "-manifest", "asset/testdata/MANIFEST.json", "-gate"],
+        ["go", "run", "./golden/oracle/cmd/assetctl", "-asset", "golden/oracle/testdata/lexicon-golden.json",
+         "-manifest", "golden/oracle/testdata/MANIFEST.json", "-gate"],
         "assetctl-gate.json", lambda d: d.get("passes") is True))
     results.append(run_json(
         "conduct end-to-end",
-        ["go", "run", "./cmd/conductctl"], "conduct-e2e.json",
+        ["go", "run", "./golden/oracle/cmd/conductctl"], "conduct-e2e.json",
         lambda d: d.get("passes") is True))
     results.append(run_json(
         "three-entry consistency",
-        ["go", "run", "./cmd/entrycheck"], "gateway-e2e.json",
+        ["go", "run", "./golden/oracle/cmd/entrycheck"], "gateway-e2e.json",
         lambda d: d.get("passes") is True))
 
     build_rows = []
@@ -154,7 +154,7 @@ def main() -> int:
                     "passes": cross_ok, "targets": build_rows})
 
     results.append(run_json(
-        "golden fixed results", ["go", "run", "./cmd/goldenctl", "-mode", "verify"],
+        "golden fixed results", ["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "verify"],
         "golden-verify.json",
         lambda d: d.get("passes") is True and d.get("entries") == 1000
         and d.get("repeated_identical") is True and not d.get("failed_checks")))

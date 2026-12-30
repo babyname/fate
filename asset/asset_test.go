@@ -12,8 +12,8 @@ import (
 
 func goldenPaths(t *testing.T) (string, string) {
 	t.Helper()
-	return filepath.Join("testdata", "lexicon-golden.json"),
-		filepath.Join("testdata", "MANIFEST.json")
+	return filepath.Join("..", "golden", "oracle", "testdata", "lexicon-golden.json"),
+		filepath.Join("..", "golden", "oracle", "testdata", "MANIFEST.json")
 }
 
 func TestValidateGoldenPasses(t *testing.T) {

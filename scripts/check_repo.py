@@ -474,12 +474,14 @@ V4Y_BUILD_TARGETS = (
     ("darwin", "amd64"), ("darwin", "arm64"),
     ("windows", "amd64"),
 )
-V4Y_COPY_DIRS = ("asset/", "kernel/", "conduct/", "gateway/", "golden/", "cmd/goldenctl/")
+V4Y_COPY_DIRS = ("asset/", "golden/")
 V4Y_COPY_FILES = (
     "AGENTS.md", "docs/requirements/V4Y_REQUIREMENTS.md",
     "docs/design/V4Y_DESIGN.md", "docs/design/V4Y_DEPENDENCY_LAYERS.md",
-    "cmd/assetctl/main.go", "cmd/conductctl/main.go",
-    "cmd/entrycheck/main.go", "cmd/namebook/main.go", "cmd/local/main.go",
+    "docs/design/SINGLE_STACK_CONVERGENCE.md",
+    "golden/oracle/cmd/assetctl/main.go", "golden/oracle/cmd/conductctl/main.go",
+    "golden/oracle/cmd/entrycheck/main.go", "golden/oracle/cmd/namebook/main.go",
+    "golden/oracle/cmd/local/main.go",
 )
 V4Y_REGION_ALLOWED = (
     "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a", "\u4e2d\u56fd\u9999\u6e2f", "\u4e2d\u56fd\u6fb3\u95e8",
@@ -527,8 +529,30 @@ def forbidden_layer_imports(files: list[str]) -> list[str]:
     bad: list[str] = []
     pat = re.compile(r'"github\.com/(?:babyname|godcong)/(?:datasources|excavator)')
     for f in files:
-        if f.startswith(("kernel/", "conduct/")) and pat.search(read(f)):
+        if f.startswith(("golden/oracle/kernel/", "golden/oracle/conduct/")) and pat.search(read(f)):
             bad.append(f)
+    return bad
+
+
+SINGLE_STACK_ORACLE = "github.com/babyname/fate/v4/golden/oracle/"
+SINGLE_STACK_FORBIDDEN_TOPLEVEL = (
+    "kernel/", "conduct/", "gateway/",
+    "cmd/assetctl/", "cmd/conductctl/", "cmd/entrycheck/",
+    "cmd/local/", "cmd/namebook/", "cmd/goldenctl/",
+    "scripts/astcheck/",
+)
+
+
+def single_stack_violations(files: list[str], base: Path = ROOT) -> list[str]:
+    """Single-stack convergence: one production stack, oracle sealed under golden/."""
+    bad: list[str] = []
+    for f in files:
+        if f.startswith(SINGLE_STACK_FORBIDDEN_TOPLEVEL):
+            bad.append("top-level oracle path: " + f)
+        p = base / f
+        if f.endswith(".go") and not f.startswith("golden/oracle/") and p.is_file():
+            if SINGLE_STACK_ORACLE in p.read_text(encoding="utf-8-sig"):
+                bad.append("production imports oracle: " + f)
     return bad
 
 
@@ -572,11 +596,11 @@ def cross_build_failures(targets: tuple[tuple[str, str], ...] = V4Y_BUILD_TARGET
 
 def check_v4y_kernel() -> None:
     """G-01/G-02/G-03/G-05/G-06: kernel purity, golden determinism and bounds."""
-    ast_proc = subprocess.run(["go", "run", "./scripts/astcheck"], cwd=ROOT,
+    ast_proc = subprocess.run(["go", "run", "./golden/oracle/astcheck"], cwd=ROOT,
                               capture_output=True, text=True)
     record("v4y: kernel and conduct AST purity (G-01/G-02/G-03/G-07)", ast_proc.returncode == 0,
            ast_proc.stdout.strip()[:300] or ast_proc.stderr.strip()[:300])
-    test_proc = subprocess.run(["go", "test", "./kernel/..."], cwd=ROOT,
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/kernel/..."], cwd=ROOT,
                                capture_output=True, text=True)
     record("v4y: kernel golden determinism and bounds (G-05/G-06)",
            test_proc.returncode == 0, test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
@@ -584,12 +608,12 @@ def check_v4y_kernel() -> None:
 
 def check_v4y_conduct() -> None:
     """G-01/G-02/G-05/G-07: conduct purity, bounded browsing and idempotent reads."""
-    test_proc = subprocess.run(["go", "test", "./conduct/..."], cwd=ROOT,
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/conduct/..."], cwd=ROOT,
                                capture_output=True, text=True)
     record("v4y: conduct bounded browsing and store tests (G-05/G-07)",
            test_proc.returncode == 0,
            test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
-    e2e = subprocess.run(["go", "run", "./cmd/conductctl"], cwd=ROOT,
+    e2e = subprocess.run(["go", "run", "./golden/oracle/cmd/conductctl"], cwd=ROOT,
                          capture_output=True, text=True)
     passed = False
     if e2e.returncode == 0:
@@ -604,12 +628,12 @@ def check_v4y_conduct() -> None:
 
 def check_v4y_gateway() -> None:
     """G-07/R-10/R-11: three adapters agree and GET routes stay read-only."""
-    test_proc = subprocess.run(["go", "test", "./gateway/..."], cwd=ROOT,
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/gateway/..."], cwd=ROOT,
                                capture_output=True, text=True)
     record("v4y: gateway adapter tests (G-07/R-10/R-11)",
            test_proc.returncode == 0,
            test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
-    e2e = subprocess.run(["go", "run", "./cmd/entrycheck"], cwd=ROOT,
+    e2e = subprocess.run(["go", "run", "./golden/oracle/cmd/entrycheck"], cwd=ROOT,
                          capture_output=True, text=True)
     passed = False
     if e2e.returncode == 0:
@@ -714,9 +738,9 @@ def check_v4y_asset() -> None:
     if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
         return
     proc = subprocess.run(
-        ["go", "run", "./cmd/assetctl",
-         "-asset", "asset/testdata/lexicon-golden.json",
-         "-manifest", "asset/testdata/MANIFEST.json", "-gate"],
+        ["go", "run", "./golden/oracle/cmd/assetctl",
+         "-asset", "golden/oracle/testdata/lexicon-golden.json",
+         "-manifest", "golden/oracle/testdata/MANIFEST.json", "-gate"],
         cwd=ROOT, capture_output=True, text=True,
     )
     record("v4y: L1 asset passes manifest checksum and fill-rate gate",
@@ -827,7 +851,7 @@ def golden_manifest_bad(base: str = str(ROOT / "golden" / "testdata")) -> list[s
 
 def check_v4y_golden() -> None:
     """Result fixity (R-04/R-13/R-16): frozen 1000 results + dependency cases."""
-    proc = subprocess.run(["go", "run", "./cmd/goldenctl", "-mode", "verify"],
+    proc = subprocess.run(["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "verify"],
                           cwd=ROOT, capture_output=True, text=True)
     ok = False
     detail = proc.stderr.strip()[:300] or f"rc={proc.returncode}"
@@ -1001,8 +1025,8 @@ def self_test() -> int:
             FAILURES += 1
 
         # Kernel AST purity control: impure kernel fires, pure kernel does not.
-        ast_main = str(ROOT / "scripts" / "astcheck" / "main.go")
-        kdir = t / "kernel"
+        ast_main = str(ROOT / "golden" / "oracle" / "astcheck" / "main.go")
+        kdir = t / "golden" / "oracle" / "kernel"
         kdir.mkdir(parents=True, exist_ok=True)
         kfile = kdir / "probe.go"
         kfile.write_text('package kernel\nimport "os"\nvar global = 1\n', encoding="utf-8")
@@ -1015,7 +1039,7 @@ def self_test() -> int:
             FAILURES += 1
 
         # Conduct purity and read-only browsing control (G-01/G-07).
-        cdir = t / "conduct"
+        cdir = t / "golden" / "oracle" / "conduct"
         cdir.mkdir(parents=True, exist_ok=True)
         cfile = cdir / "probe.go"
         wfile = cdir / "window.go"
@@ -1031,7 +1055,7 @@ def self_test() -> int:
             FAILURES += 1
 
         # G-07 GET route control: mutating call fires, read-only response does not.
-        gdir = t / "gateway" / "local"
+        gdir = t / "golden" / "oracle" / "gateway" / "local"
         gdir.mkdir(parents=True, exist_ok=True)
         gfile = gdir / "probe.go"
         gfile.write_text('package local\nimport "net/http"\nfunc h(w http.ResponseWriter) { _ = "GET"; s.Put() }\n',
@@ -1064,7 +1088,7 @@ def self_test() -> int:
         if (frep / "GOLDEN.sha256.json").is_file():
             import shutil
             fdir = t / "golden"
-            shutil.copytree(frep, fdir)
+            shutil.copytree(frep, fdir, dirs_exist_ok=True)
             clean = not golden_manifest_bad(str(fdir))
             snap = fdir / "candidates-1000.golden.json"
             raw = bytearray(snap.read_bytes())
@@ -1075,6 +1099,17 @@ def self_test() -> int:
             print(f"  {'PASS' if ok else 'FAIL'}  frozen result drift control")
             if not ok:
                 FAILURES += 1
+
+        # Single-stack isolation control: oracle import and top-level oracle path fire.
+        probe = t / "main.go"
+        probe.write_text('package main\nimport "fmt"\nfunc main() { fmt.Println("ok") }\n', encoding="utf-8")
+        clean = not single_stack_violations(["main.go"], t)
+        probe.write_text('package main\nimport _ "github.com/babyname/fate/v4/golden/oracle/kernel"\n', encoding="utf-8")
+        fired = bool(single_stack_violations(["main.go"], t)) and bool(single_stack_violations(["kernel/probe.go"], t))
+        ok = clean and fired
+        print(f"  {'PASS' if ok else 'FAIL'}  single-stack oracle isolation control")
+        if not ok:
+            FAILURES += 1
 
     # C-0..C-6 confirmation gate: skipping confirmation fires, awaiting stops cleanly.
     skip_errs = stage_gate_errors(
@@ -1133,6 +1168,9 @@ def main() -> int:
         check_architecture()
         check_versions()
         check_v4y_process(tracked() + untracked())
+        bad = single_stack_violations(tracked() + untracked())
+        record("single-stack: production code does not import frozen oracle", not bad,
+               "; ".join(bad[:8]))
     else:
         check_pollution(tracked() + untracked(), "tracked+untracked")
         check_evidence_untracked()
@@ -1153,6 +1191,9 @@ def main() -> int:
         check_v4y_cross_build()
         check_v4y_acceptance()
         check_acceptance_assets()
+        bad = single_stack_violations(tracked() + untracked())
+        record("single-stack: production code does not import frozen oracle", not bad,
+               "; ".join(bad[:8]))
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
         check_bom(changed_files, rng)
