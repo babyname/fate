@@ -223,7 +223,7 @@ async function main() {
       return true;
     })()`);
     await cdp.waitForExpression(
-      "Boolean(document.querySelector('[role=\"dialog\"]')) && document.querySelector('[role=\"dialog\"]').textContent.includes('生肖喜忌用字')",
+      "Boolean(document.querySelector('[role=\"dialog\"]')) && document.querySelector('[role=\"dialog\"]').textContent.includes('生肖与星座')",
       'detail modal rendering',
       15000,
     );
@@ -239,7 +239,7 @@ async function main() {
     const detailCheck = await cdp.evaluate(`(() => {
       const t = document.querySelector('[role="dialog"]').textContent;
       return {
-        hasZodiacTaboo: t.includes('生肖喜忌用字'),
+        hasZodiacTaboo: t.includes('生肖与星座') && t.includes('忌用字'),
         hasAssetVersion: t.includes('zodiac-taboo-1'),
         hasFullReference: t.includes('日主强弱') && t.includes('仇神（参考）'),
         twoDecimals: /[0-9]+\\.[0-9]{2}/.test(t),

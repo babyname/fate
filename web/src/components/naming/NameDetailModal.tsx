@@ -9,6 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SameNameLookupButton } from '@/components/naming/SameNameLookup';
+import { getConstellationInfo } from '@/lib/constellation';
 import { wuGeFields, wuGeLuckColor } from '@/lib/wu-ge';
 import { Printer, Star, Flame, Sparkles, Hexagon, BookOpen, Zap } from 'lucide-react';
 import type { NameResult } from '@/types/api';
@@ -38,6 +39,11 @@ export function NameDetailModal({ name, open, onOpenChange }: NameDetailModalPro
   const meaning1 = name.char1.meaning || '无释义';
   const meaning2 = name.char2.meaning || '无释义';
   const meaningLimit = 90;
+  const constellation = getConstellationInfo(name.bazi?.constellation);
+  const zodiacLabel = name.zodiac
+    ? `${name.zodiac.zodiac}（${name.zodiac.branch}）`
+    : (name.bazi?.zodiac || '—');
+  const constellationLabel = constellation?.name || name.bazi?.constellation || '—';
 
   const handlePrint = () => {
     const printContent = `<!DOCTYPE html>
@@ -70,9 +76,9 @@ ${poetrySources.length > 0 ? `<h2>诗词出处</h2>` + poetrySources.map(({ char
 </table>
 <h2>三才</h2><p>${name.san_cai} — ${name.san_cai_luck}</p><p>${name.san_cai_detail}</p>
 <h2>周易</h2><p>本卦: ${name.zhou_yi.ben_gua_name} — ${name.zhou_yi.ben_gua_ji_xiong}</p><p>${name.zhou_yi.ben_gua_desc || ''} ${name.zhou_yi.da_xiang || ''}</p><p>变卦: ${name.zhou_yi.bian_gua_name || '—'} — ${name.zhou_yi.bian_gua_ji_xiong || ''}</p><p>${name.zhou_yi.bian_gua_desc || ''}</p><p>${name.zhou_yi.dong_yao_desc || ''} ${name.zhou_yi.dong_yao_ji_xiong || ''} ${name.zhou_yi.dong_yao_ci || ''}</p>
-${name.bazi ? `<h2>八字</h2><p>四柱: ${name.bazi.four_pillars.join(' ')}</p><p>纳音: ${name.bazi.na_yin.join(' ')}</p><p>生肖: ${name.bazi.zodiac} | 星座: ${name.bazi.constellation}</p>` : ''}
+${name.bazi ? `<h2>八字</h2><p>四柱: ${name.bazi.four_pillars.join(' ')}</p><p>纳音: ${name.bazi.na_yin.join(' ')}</p>` : ''}
 ${name.wu_xing ? `<h2>五行</h2><p>喜(计分): ${name.wu_xing.xi} | 忌(计分): ${name.wu_xing.ji}</p><p>日主强弱: ${name.wu_xing.ri_zhu_qiang_ruo || '—'} | 调候神: ${name.wu_xing.tiao_hou_shen || '—'}</p><p>用神(参考): ${name.wu_xing.yong_shen || '—'} | 仇神(参考): ${name.wu_xing.chou_shen || '—'} | 格局(参考): ${name.wu_xing.geju_name || '—'}</p><p>${name.wu_xing.analysis}</p>` : ''}
-${name.zodiac ? `<h2>生肖喜忌用字</h2><p>生肖: ${name.zodiac.zodiac}(${name.zodiac.branch}) | 字表: ${name.zodiac.asset_version}</p><p>喜用字: ${name.zodiac.favored_chars.join('、') || '无命中'} | 忌用字: ${name.zodiac.taboo_chars.join('、') || '无命中'}</p><p>${name.zodiac.note || ''}</p>` : ''}
+${(name.zodiac || name.bazi?.zodiac || name.bazi?.constellation) ? `<h2>生肖与星座</h2><p>生肖: ${zodiacLabel} | 星座: ${constellationLabel}${constellation ? `（${constellation.dates} · ${constellation.element}）` : ''}</p>${name.zodiac ? `<p>字表: ${name.zodiac.asset_version} | 喜用字: ${name.zodiac.favored_chars.join('、') || '无命中'} | 忌用字: ${name.zodiac.taboo_chars.join('、') || '无命中'}</p><p>${name.zodiac.note || ''}</p>` : ''}${constellation ? `<p>${constellation.analysis} ${constellation.namingHint}</p><p>说明：星座分析仅作文化参考，不参与评分。</p>` : ''}` : ''}
 <h2>评分明细</h2>
 <table>
 <tr><th>维度</th><th>得分</th></tr>
@@ -264,22 +270,6 @@ ${name.zodiac ? `<h2>生肖喜忌用字</h2><p>生肖: ${name.zodiac.zodiac}(${n
             </div>
           )}
 
-          {name.zodiac && (
-            <div className="glass-card p-4 space-y-3">
-              <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
-                <Flame className="h-4 w-4 text-emerald-400" />
-                生肖喜忌用字
-              </h3>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div><span className="text-muted-foreground">生肖: </span><span>{name.zodiac.zodiac}（{name.zodiac.branch}）</span></div>
-                <div><span className="text-muted-foreground">字表版本: </span><span className="font-mono text-xs">{name.zodiac.asset_version}</span></div>
-                <div><span className="text-muted-foreground">喜用字: </span><span>{name.zodiac.favored_chars.length ? name.zodiac.favored_chars.join('、') : '无命中'}</span></div>
-                <div><span className="text-muted-foreground">忌用字: </span><span>{name.zodiac.taboo_chars.length ? name.zodiac.taboo_chars.join('、') : '无命中'}</span></div>
-              </div>
-              {name.zodiac.note && <p className="text-xs text-muted-foreground">{name.zodiac.note}</p>}
-            </div>
-          )}
-
           {name.bazi && (
             <div className="glass-card p-4 space-y-2">
               <h3 className="text-sm font-medium text-foreground">八字</h3>
@@ -295,13 +285,37 @@ ${name.zodiac ? `<h2>生肖喜忌用字</h2><p>生肖: ${name.zodiac.zodiac}(${n
             </div>
           )}
 
-          {name.bazi && (name.bazi.zodiac || name.bazi.constellation) && (
-            <div className="glass-card p-4 space-y-2">
-              <h3 className="text-sm font-medium text-foreground">生肖与星座</h3>
+          {(name.zodiac || name.bazi?.zodiac || name.bazi?.constellation) && (
+            <div className="glass-card p-4 space-y-3">
+              <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
+                <Flame className="h-4 w-4 text-emerald-400" />
+                生肖与星座
+              </h3>
               <div className="grid grid-cols-2 gap-2 text-sm">
-                <div><span className="text-muted-foreground">生肖: </span><span className="text-foreground">{name.bazi.zodiac || '—'}</span></div>
-                <div><span className="text-muted-foreground">星座: </span><span className="text-foreground">{name.bazi.constellation || '—'}</span></div>
+                <div><span className="text-muted-foreground">生肖: </span><span className="text-foreground">{zodiacLabel}</span></div>
+                <div><span className="text-muted-foreground">星座: </span><span className="text-foreground">{constellationLabel}</span></div>
+                {constellation && (
+                  <>
+                    <div><span className="text-muted-foreground">日期范围: </span><span>{constellation.dates}</span></div>
+                    <div><span className="text-muted-foreground">四象元素: </span><span>{constellation.element}</span></div>
+                  </>
+                )}
+                {name.zodiac && (
+                  <>
+                    <div><span className="text-muted-foreground">字表版本: </span><span className="font-mono text-xs">{name.zodiac.asset_version}</span></div>
+                    <div><span className="text-muted-foreground">喜用字: </span><span>{name.zodiac.favored_chars.length ? name.zodiac.favored_chars.join('、') : '无命中'}</span></div>
+                    <div className="col-span-2"><span className="text-muted-foreground">忌用字: </span><span>{name.zodiac.taboo_chars.length ? name.zodiac.taboo_chars.join('、') : '无命中'}</span></div>
+                  </>
+                )}
               </div>
+              {name.zodiac?.note && <p className="text-xs text-muted-foreground">{name.zodiac.note}</p>}
+              {constellation && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">{constellation.analysis}</p>
+                  <p className="text-xs text-muted-foreground">{constellation.namingHint}</p>
+                  <p className="text-[11px] text-muted-foreground/80">说明：星座分析仅作文化参考，不参与评分与候选排序。</p>
+                </div>
+              )}
             </div>
           )}
 

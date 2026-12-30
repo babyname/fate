@@ -146,8 +146,8 @@ def main() -> int:
         js = sorted((ROOT / "resources/static/js").glob("index.*.js"))
         bundle = js[0].read_text(encoding="utf-8") if js else ""
         check("static bundle contains R-17 UI copy",
-              ("生肖喜忌用字" in bundle) and ("仇神（参考）" in bundle)
-              and ("日主强弱" in bundle),
+              ("生肖与星座" in bundle) and ("星座分析仅作文化参考" in bundle)
+              and ("仇神（参考）" in bundle) and ("日主强弱" in bundle),
               {"bundle": js[0].name if js else "none"})
 
         ui = subprocess.run(["node", "scripts/verify_detail_ui.mjs", tid, base],

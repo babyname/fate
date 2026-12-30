@@ -38,15 +38,15 @@ Enter a surname and a birth time to get a shortlist of **explained, comparable**
 | --- | --- |
 | **Explainable scoring** | Five weighted dimensions (cultural impression, Bazi elements, zodiac, five-grid numerology, phonetics) with two-decimal totals and stable ordering across pages. |
 | **Bazi and命理 reference** | Four pillars and elemental distribution from birth time; the detail view shows preferences, day-master strength, seasonal adjustment, useful god, hostile god and structure, clearly labelled **scoring** or **reference**. |
-| **Zodiac character guidance** | Taboo characters for all 12 zodiacs; favored characters only where verifiable sources exist (currently the Rat), with an explicit coverage notice otherwise. |
+| **Zodiac and constellation** | Taboo characters for all 12 zodiacs (favored characters only where verifiable sources exist, currently the Rat); the detail view also shows constellation dates, element and naming inspiration as reference only. |
 | **Five grids, three talents and Zhouyi** | Luck ratings for all five grids and three-talent configuration; detail view shows primary/transformed hexagram, great image, judgment and moving-line text. |
-| **Shortlist and same-name lookup** | Table and card views, page navigation, batched "explore more", and one-click copy plus official same-name query page; records stay in your browser. |
+| **Candidate catalogue and same-name lookup** | A single catalogue of all 9,993 candidates with table/card views, poetry-first filtering and pagination; one-click copy plus official same-name query pages (nationwide by default, provincial entries collapsible). |
 
 ---
 
 ## FAQ
 
-**Is my data uploaded?** No. Generation, scoring and the lexicon all run locally; the same-name feature only copies text and opens an official page. Records stay in browser storage.
+**Is my data uploaded?** No. Generation, scoring and the lexicon all run locally; the same-name feature only copies text and opens an official page.
 
 **Why is birth time required?** It drives the four pillars, elemental distribution and preferences used in scoring. Format: `YYYY/MM/DD HH:MM`.
 

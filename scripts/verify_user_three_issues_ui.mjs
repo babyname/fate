@@ -95,7 +95,6 @@ try {
   await clickAt('Close');
 
   // Home -> generate: real form submission and progressive insertion timeline.
-  const t0 = Date.now();
   await evaluate(`(() => {
     const surname = [...document.querySelectorAll('input')].find(i => i.placeholder && i.placeholder.includes('姓氏'));
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(surname, '李');
@@ -106,6 +105,7 @@ try {
   await sleep(200);
   await clickAt('此刻');
   await sleep(300);
+  const t0 = Date.now();
   await clickAt('开始命名');
 
   const timeline = [];
@@ -150,9 +150,12 @@ try {
     noShrinkOnCompletion: doneRows >= maxPreviewRows && doneRows >= 100,
     singleCatalogueWithPoetryFilter: duplicateTabs === 0 && catalogueHeader.includes('共 9993 个')
       && poetry.hint.includes('（诗词优先）') && poetry.names.length > 0 && overlap.length === 0,
-    sameNameDefaultDirectEntry: sameName.selectedScope.includes('湖北公安')
-      && sameName.links[0]?.href.includes('wsgaj.chutianyun.gov.cn')
-      && sameName.links.some((a) => a.href.includes('ywtb.mps.gov.cn') && a.text.includes('打开平台首页')),
+    sameNameNationwideDefaultCollapsed: sameName.selectedScope.includes('全国（公安部')
+      && sameName.links[0]?.href.includes('ywtb.mps.gov.cn/newhome/portal/bmcx')
+      && sameName.links[0]?.text.includes('打开平台首页')
+      && sameName.text.includes('展开其他省份入口')
+      && !sameName.text.includes('记录查询结果')
+      && !sameName.text.includes('查询姓名'),
   };
   const metrics = {
     firstPreviewMs: firstRows?.ms ?? null,
@@ -161,6 +164,7 @@ try {
     catalogueHeader, duplicateTabs, poetryHint: poetry.hint,
     poetryRows: poetry.names.length, overlapCount: overlap.length,
     sameNameSelectedScope: sameName.selectedScope, sameNameFirstHref: sameName.links[0]?.href,
+    sameNameLinkCount: sameName.links.length,
   };
   const passes = Object.values(checks).every(Boolean);
   console.log(JSON.stringify({ passes, checks, metrics }));

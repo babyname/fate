@@ -153,6 +153,8 @@ try {
       text: d.textContent.replace(/\\s+/g, ' '),
       entries,
       selects: d.querySelectorAll('select').length,
+      saveButtons: [...d.querySelectorAll('button')].filter(b => b.textContent.trim() === '保存').length,
+      hasRecordForm: d.textContent.includes('记录查询结果'),
       links: [...d.querySelectorAll('a[href^="https://"]')].map(a => ({ text: a.textContent.trim(), href: a.href })),
       overflow: d.scrollWidth - d.clientWidth,
       height: d.getBoundingClientRect().height,
@@ -171,16 +173,23 @@ try {
       && !panel.text.includes('今天'),
     nowShortcutSelectsCurrentTime: nowText === nowExpected && nowClosed,
     manualDateAndTimeConfirm: manualText === manualExpected,
-    sameNameSingleEntryList: Boolean(sameName)
-      && sameName.entries.length === 4
-      && sameName.selects === 0
+    sameNameNationwideDefaultCollapsed: Boolean(sameName)
+      && sameName.entries.length === 1
       && sameName.entries[0].active
+      && sameName.entries[0].text.includes('全国（公安部 · 需登录）')
+      && sameName.selects === 0
+      && sameName.text.includes('展开其他省份入口')
+      && !sameName.text.includes('查询姓名')
       && sameName.overflow <= 2,
     sameNameOfficialFlowAccurate: Boolean(sameName)
-      && sameName.links[0]?.href === 'https://wsgaj.chutianyun.gov.cn/weixin/#/renameQuery'
-      && sameName.links.some(a => a.href.includes('ywtb.mps.gov.cn') && a.text.includes('打开平台首页'))
-      && sameName.text.includes('登录 / 注册') && sameName.text.includes('便民应用')
-      && sameName.entries[0].text.includes('查询姓名'),
+      && sameName.links.length === 2
+      && sameName.links[0]?.href === 'https://ywtb.mps.gov.cn/newhome/portal/bmcx?Pattern=normalPattern'
+      && sameName.links[0]?.text.includes('打开平台首页')
+      && sameName.text.includes('登录 / 注册') && sameName.text.includes('便民应用'),
+    sameNameNoSave: Boolean(sameName)
+      && sameName.saveButtons === 0
+      && sameName.hasRecordForm === false
+      && !sameName.text.includes('结果可手动记录'),
   };
   const metrics = { layout, panelButtons: panel?.buttons || [], nowExpected, nowText, manualExpected, manualText,
     sameNameEntries: sameName?.entries.length ?? 0, sameNameSelects: sameName?.selects ?? 0,
