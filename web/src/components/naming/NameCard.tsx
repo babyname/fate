@@ -50,7 +50,7 @@ export function NameCard({ name, showWuGeLuck }: NameCardProps) {
         <div className="flex items-center gap-1">
           <Star className={`h-4 w-4 ${name.score >= 90 ? 'text-amber-400' : 'text-muted-foreground'}`} />
           <span className={`text-lg font-bold font-mono ${scoreColor}`}>
-            {name.score.toFixed(0)}
+            {name.score.toFixed(2)}
           </span>
         </div>
       </div>

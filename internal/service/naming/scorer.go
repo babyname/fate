@@ -72,13 +72,16 @@ func runScoring(
 				hasPoetry := poetrySet[c1.Char] || poetrySet[c2.Char]
 
 				table.TryPush(ExcellentEntry{
-					Char1:     c1.Char,
-					Char2:     c2.Char,
-					Score:     nr.TotalScore,
-					Grade:     nr.Grade,
-					WuXing1:   c1.WuXing,
-					WuXing2:   c2.WuXing,
-					HasPoetry: hasPoetry,
+					Char1:       c1.Char,
+					Char2:       c2.Char,
+					Score:       nr.TotalScore,
+					Grade:       nr.Grade,
+					WuXing1:     c1.WuXing,
+					WuXing2:     c2.WuXing,
+					HasPoetry:   hasPoetry,
+					WuGeScore:   nr.WuGeScore,
+					WenHuaScore: nr.WenHuaScore,
+					YinYunScore: nr.YinYunScore,
 				})
 			}
 		}
@@ -218,13 +221,16 @@ func scoreChunk(
 				hasPoetry := poetrySet[c1.Char] || poetrySet[c2.Char]
 
 				table.TryPush(ExcellentEntry{
-					Char1:     c1.Char,
-					Char2:     c2.Char,
-					Score:     nr.TotalScore,
-					Grade:     nr.Grade,
-					WuXing1:   c1.WuXing,
-					WuXing2:   c2.WuXing,
-					HasPoetry: hasPoetry,
+					Char1:       c1.Char,
+					Char2:       c2.Char,
+					Score:       nr.TotalScore,
+					Grade:       nr.Grade,
+					WuXing1:     c1.WuXing,
+					WuXing2:     c2.WuXing,
+					HasPoetry:   hasPoetry,
+					WuGeScore:   nr.WuGeScore,
+					WenHuaScore: nr.WenHuaScore,
+					YinYunScore: nr.YinYunScore,
 				})
 			}
 		}

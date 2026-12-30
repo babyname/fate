@@ -1,0 +1,195 @@
+{
+  "chronos": [
+    {
+      "id": "spring-festival-2020",
+      "input": "lunar 2020-01-01",
+      "expected": "2020-01-25",
+      "actual": "2020-01-25",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2021",
+      "input": "lunar 2021-01-01",
+      "expected": "2021-02-12",
+      "actual": "2021-02-12",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2022",
+      "input": "lunar 2022-01-01",
+      "expected": "2022-02-01",
+      "actual": "2022-02-01",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2023",
+      "input": "lunar 2023-01-01",
+      "expected": "2023-01-22",
+      "actual": "2023-01-22",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2024",
+      "input": "lunar 2024-01-01",
+      "expected": "2024-02-10",
+      "actual": "2024-02-10",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2025",
+      "input": "lunar 2025-01-01",
+      "expected": "2025-01-29",
+      "actual": "2025-01-29",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2026",
+      "input": "lunar 2026-01-01",
+      "expected": "2026-02-17",
+      "actual": "2026-02-17",
+      "pass": true
+    },
+    {
+      "id": "spring-festival-2027",
+      "input": "lunar 2027-01-01",
+      "expected": "2027-02-06",
+      "actual": "2027-02-06",
+      "pass": true
+    },
+    {
+      "id": "four-pillars-2023-02-05-12",
+      "input": "solar 2023-02-05 12:00:00",
+      "expected": "癸卯,甲寅,甲午,庚午",
+      "actual": "癸卯,甲寅,甲午,庚午",
+      "pass": true
+    },
+    {
+      "id": "zodiac-before-lichun-2023",
+      "input": "solar 2023-02-03 10:42:20",
+      "expected": "Tiger",
+      "actual": "Tiger",
+      "pass": true
+    },
+    {
+      "id": "zodiac-after-lichun-2023",
+      "input": "solar 2023-02-04 10:42:21",
+      "expected": "Rabbit",
+      "actual": "Rabbit",
+      "pass": true
+    },
+    {
+      "id": "solar-term-lichun-2023",
+      "input": "solar 2023-02-04",
+      "expected": "LiChun",
+      "actual": "LiChun",
+      "pass": true
+    },
+    {
+      "id": "fixed-birth-profile",
+      "input": "1995-08-15T10:30:00+08:00",
+      "expected": "乙亥,甲申,戊寅,丁巳,Pig",
+      "actual": "乙亥,甲申,戊寅,丁巳,Pig",
+      "pass": true
+    }
+  ],
+  "yi": [
+    {
+      "id": "hexagram-sequence-1-64",
+      "input": "yi.GetGuaByXu(1..64)",
+      "expected": "true",
+      "actual": "true",
+      "pass": true
+    },
+    {
+      "id": "hexagram-sequence-snapshot",
+      "input": "yi.GetGuaByXu(1..64)",
+      "expected": "frozen",
+      "actual": "1:乾为天:乾:0:0|2:坤为地:坤:7:7|3:水雷屯:屯:5:3|4:山水蒙:蒙:6:5|5:水天需:需:5:0|6:天水讼:讼:0:5|7:地水师:师:7:5|8:水地比:比:5:7|9:风天小畜:小畜:4:0|10:天泽履:履:0:1|11:地天泰:泰:7:0|12:天地否:否:0:7|13:天火同人:同人:0:2|14:火天大有:大有:2:0|15:地山谦:谦:7:6|16:雷地豫:豫:3:7|17:泽雷随:随:1:3|18:山风蛊:蛊:6:4|19:地泽临:临:7:1|20:风地观:观:4:7|21:火雷噬嗑:噬嗑:2:3|22:山火贲:贲:6:2|23:山地剥:剥:6:7|24:地雷复:复:7:3|25:天雷无妄:无妄:0:3|26:山天大畜:大畜:6:0|27:山雷颐:颐:6:3|28:泽风大过:大过:1:4|29:坎为水:坎:5:5|30:离为火:离:2:2|31:泽山咸:咸:1:6|32:雷风恒:恒:3:4|33:天山遁、遯:遁、遯:0:6|34:雷天大壮:大壮:3:0|35:火地晋:晋:2:7|36:地火明夷:明夷:7:2|37:风火家人:家人:4:2|38:火泽睽:睽:2:1|39:水山蹇:蹇:5:6|40:雷水解:解:3:5|41:山泽损:损:6:1|42:风雷益:益:4:3|43:泽天夬:夬:1:0|44:天风姤:姤:0:4|45:泽地萃:萃:1:7|46:地风升:升:7:4|47:泽水困:困:1:5|48:水风井:井:5:4|49:泽火革:革:1:2|50:火风鼎:鼎:2:4|51:震为雷:震:3:3|52:艮为山:艮:6:6|53:风山渐:渐:4:6|54:雷泽归妹:归妹:3:1|55:雷火丰:丰:3:2|56:火山旅:旅:2:6|57:巽为风:巽:4:4|58:兑为泽:兑:1:1|59:风水涣:涣:4:5|60:水泽节:节:5:1|61:风泽中孚:中孚:4:1|62:雷山小过:小过:3:6|63:水火既济:既济:5:2|64:火水未济:未济:2:5",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Qian",
+      "input": "GetWuXingByBagua(Qian)",
+      "expected": "金",
+      "actual": "金",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Dui",
+      "input": "GetWuXingByBagua(Dui)",
+      "expected": "金",
+      "actual": "金",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Li",
+      "input": "GetWuXingByBagua(Li)",
+      "expected": "火",
+      "actual": "火",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Zhen",
+      "input": "GetWuXingByBagua(Zhen)",
+      "expected": "木",
+      "actual": "木",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Xun",
+      "input": "GetWuXingByBagua(Xun)",
+      "expected": "木",
+      "actual": "木",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Kan",
+      "input": "GetWuXingByBagua(Kan)",
+      "expected": "水",
+      "actual": "水",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Gen",
+      "input": "GetWuXingByBagua(Gen)",
+      "expected": "土",
+      "actual": "土",
+      "pass": true
+    },
+    {
+      "id": "bagua-wuxing-Kun",
+      "input": "GetWuXingByBagua(Kun)",
+      "expected": "土",
+      "actual": "土",
+      "pass": true
+    },
+    {
+      "id": "divine-number-qian",
+      "input": "DivineByNumber(0,0)",
+      "expected": "乾为天",
+      "actual": "乾为天",
+      "pass": true
+    },
+    {
+      "id": "divine-coins-seed-12345",
+      "input": "DivineByCoins(12345)",
+      "expected": "frozen",
+      "actual": "ben=风雷益;bian=水雷屯;yao=[0 1 2 3 5]",
+      "pass": true
+    },
+    {
+      "id": "divine-dayan-seed-12345",
+      "input": "DivineByDayan(12345)",
+      "expected": "frozen",
+      "actual": "ben=地雷复;bian=地泽临;yao=[2]",
+      "pass": true
+    },
+    {
+      "id": "divine-meihua-10-5-2",
+      "input": "DivineByMeihua(10,5,2)",
+      "expected": "frozen",
+      "actual": "ben=泽风大过;bian=泽山咸;yao=[2]",
+      "pass": true
+    }
+  ]
+}

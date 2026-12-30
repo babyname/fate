@@ -52,6 +52,32 @@ func (r *GenerateResult) Candidates(offset, limit int) []NameResult {
 	return r.TopNames[offset : offset+min(limit, len(r.TopNames)-offset)]
 }
 
+// CandidatesFiltered returns a filtered page of scored candidates and the
+// total number of matches after skipping the first `skip` ranked entries.
+func (r *GenerateResult) CandidatesFiltered(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]NameResult, int) {
+	if r.catalogue != nil {
+		return r.catalogue.CandidatesFiltered(skip, pageOffset, limit, filter)
+	}
+	base := min(max(skip, 0), len(r.TopNames))
+	matched := make([]NameResult, 0, len(r.TopNames)-base)
+	for _, name := range r.TopNames[base:] {
+		if filter == nil || filter(ExcellentEntry{
+			Char1:     name.Char1.Char,
+			Char2:     name.Char2.Char,
+			Score:     name.Score,
+			HasPoetry: name.Char1.HasPoetry || name.Char2.HasPoetry,
+		}) {
+			matched = append(matched, name)
+		}
+	}
+	total := len(matched)
+	if pageOffset < 0 || pageOffset >= total || limit <= 0 {
+		return []NameResult{}, total
+	}
+	end := min(pageOffset+limit, total)
+	return matched[pageOffset:end], total
+}
+
 // Candidate looks up the full scored result for a generated pair of given-name characters.
 func (r *GenerateResult) Candidate(first, second string) (NameResult, bool) {
 	for _, name := range r.TopNames {
@@ -92,22 +118,32 @@ func (f *fateImpl) Generate(ctx context.Context, req GenerateRequest) (*Generate
 	}
 
 	// 4. Convert internal CharMap to public CharInfo type.
+	return wrapInternalResult(result), nil
+}
+
+func wrapInternalResult(result *namesvc.GenerateResult) *GenerateResult {
 	charMap := make(map[string]CharInfo, len(result.CharMap))
 	for ch, c := range result.CharMap {
 		charMap[ch] = charInfoFromCharacter(c)
 	}
-
 	return &GenerateResult{
 		TopNames:       result.TopNames,
 		ExcellentTable: result.ExcellentTable,
 		CharMap:        charMap,
 		FateData:       result.FateData,
 		catalogue:      result,
-	}, nil
+	}
 }
 
 // StreamBatch is delivered during streaming generation.
-type StreamBatch = namesvc.StreamBatch
+type StreamBatch struct {
+	TopResults []NameResult
+	Total      int
+	IsFinal    bool
+	// Result is set only on the final batch (IsFinal=true) and carries the
+	// complete GenerateResult, matching Generate's return value.
+	Result *GenerateResult
+}
 
 // GenerateStream runs the pipeline in parallel, sending batches of top results
 // via onBatch as workers complete. The last call always has IsFinal=true.
@@ -122,15 +158,21 @@ func (f *fateImpl) GenerateStream(ctx context.Context, req GenerateRequest, onBa
 
 	pipe := namesvc.NewPipeline(f.db)
 
-	// Wrap the public onBatch to convert internal StreamBatch to public type.
-	// Since StreamBatch is a type alias, no conversion is needed.
 	return pipe.GenerateStream(ctx, namesvc.GenerateRequest{
 		LastName: lastName,
 		Born:     req.Born,
 		Sex:      naming.Sex(req.Sex),
 		Filter:   flt,
 	}, func(batch namesvc.StreamBatch) {
-		onBatch(batch)
+		public := StreamBatch{
+			TopResults: batch.TopResults,
+			Total:      batch.Total,
+			IsFinal:    batch.IsFinal,
+		}
+		if batch.Result != nil {
+			public.Result = wrapInternalResult(batch.Result)
+		}
+		onBatch(public)
 	})
 }
 
