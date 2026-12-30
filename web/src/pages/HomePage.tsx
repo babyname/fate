@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { SameNameLookupButton } from '@/components/naming/SameNameLookup';
+import { DateTimePicker } from '@/components/naming/DateTimePicker';
 import { useAppStore } from '@/store/app';
 import { api } from '@/lib/api';
 import { Sparkles, Settings, Loader2, X, Plus, BookOpen } from 'lucide-react';
@@ -120,34 +121,31 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground">出生日期与时刻</label>
-            <Input
-              type="datetime-local"
-              value={born && !born.includes('T') && !born.includes(':') ? `${born}T12:00` : born.includes(' ') ? born.replace(' ', 'T') : born}
-              onChange={(e) => setBorn(e.target.value)}
-              className="w-64"
-            />
-            <p className="text-xs text-muted-foreground">选择日期和时刻（用于八字时柱推算）</p>
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-foreground">出生日期与时刻</label>
+              <DateTimePicker value={born} onChange={setBorn} />
+              <p className="text-xs text-muted-foreground">点「此刻」一键填入当前时间，也可手动选择（用于八字时柱推算）</p>
+            </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-foreground flex items-center gap-2">
-              <BookOpen className="h-4 w-4 text-amber-400" />
-              诗词模式
-            </label>
-            <Select value={String(poetryMode)} onValueChange={(v) => setPoetryMode(Number(v))}>
-              <SelectTrigger className="w-64">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="0">不限 — 所有字均可</SelectItem>
-                <SelectItem value="2">诗词优先 — 仅选有诗词出处的字</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              诗词优先模式下，名字中的字均出自唐诗宋词诗经，更具文化底蕴
-            </p>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-amber-400" />
+                诗词模式
+              </label>
+              <Select value={String(poetryMode)} onValueChange={(v) => setPoetryMode(Number(v))}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">不限 — 所有字均可</SelectItem>
+                  <SelectItem value="2">诗词优先 — 仅选有诗词出处的字</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                诗词优先模式下，名字中的字均出自唐诗宋词诗经，更具文化底蕴
+              </p>
+            </div>
           </div>
 
           {error && (

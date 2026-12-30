@@ -88,7 +88,8 @@ try {
   const sameName = await evaluate(`(() => ({
     text: document.querySelector('[role="dialog"]')?.textContent || '',
     links: [...document.querySelectorAll('[role="dialog"] a')].map(a => ({ text: a.textContent.trim(), href: a.href })),
-    selectedScope: document.querySelector('[role="dialog"] select')?.selectedOptions[0]?.textContent || '',
+    selectedScope: [...document.querySelectorAll('[role="dialog"] button[aria-pressed="true"]')]
+      .map(b => b.textContent.trim())[0] || '',
   }))()`);
   await shot('user-flow-same-name.png');
   await clickAt('Close');
@@ -96,18 +97,14 @@ try {
   // Home -> generate: real form submission and progressive insertion timeline.
   const t0 = Date.now();
   await evaluate(`(() => {
-    const inputs = [...document.querySelectorAll('input')];
-    const surname = inputs.find(i => i.placeholder && i.placeholder.includes('姓氏'));
-    const born = inputs.find(i => i.type === 'datetime-local');
-    const set = (el, val) => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, val);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    set(surname, '李');
-    set(born, '1995-08-15T10:30');
+    const surname = [...document.querySelectorAll('input')].find(i => i.placeholder && i.placeholder.includes('姓氏'));
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(surname, '李');
+    surname.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
   })()`);
+  await clickAt('选择出生日期与时刻');
+  await sleep(200);
+  await clickAt('此刻');
   await sleep(300);
   await clickAt('开始命名');
 

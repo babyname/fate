@@ -11,6 +11,7 @@ import { useSameNameRecords } from '@/store/same-name-records';
 
 const selectClass = 'h-10 rounded-md border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium' });
+const sourceOrder: SameNameSource[] = ['hubei', 'jiangsu', 'shandong', 'nationwide'];
 
 function SameNameRecordForm({ name, source }: { name: string; source: SameNameSource }) {
   const id = useId();
@@ -32,9 +33,9 @@ function SameNameRecordForm({ name, source }: { name: string; source: SameNameSo
       save({ name, source, count, under, recordedAt: new Date().toISOString() });
       setError('');
     }}>
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">记录查询结果</h3>
-        <p className="mt-1 text-xs text-muted-foreground">查完可手动记录，结果保存在当前浏览器。</p>
+        <span className="text-xs text-muted-foreground">当前范围：{sameNameSources[source].scope}</span>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1.5 text-sm">
@@ -123,33 +124,48 @@ function SameNameLookupForm({ fullName, initialSource }: { fullName?: string; in
         </Button>
       </div>
       {copyStatus && <p role="status" className="text-xs text-muted-foreground">{copyStatus}</p>}
+
       <div className="space-y-2">
-        <label className="flex min-w-[10rem] flex-col gap-1.5 text-sm">
-          记录查询范围
-          <select value={source} onChange={(event) => setSource(event.target.value as SameNameSource)} className={selectClass}>
-            {Object.entries(sameNameSources).map(([key, item]) => <option key={key} value={key}>{item.scope}</option>)}
-          </select>
-        </label>
-        <p className="text-xs text-muted-foreground">{service.agency} · {service.instructions}</p>
+        <p className="text-xs font-medium text-foreground">官方入口（推荐第一项，打开即可输入姓名）</p>
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-foreground">官方入口（推荐第一项，打开即可输入姓名）</p>
-          {Object.entries(sameNameSources).map(([key, item]) => (
-            <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2">
-              <div className="text-xs">
-                <span className="font-medium text-foreground">{item.scope}</span>
-                <span className="ml-2 text-muted-foreground">{item.agency}</span>
+          {sourceOrder.map((key) => {
+            const item = sameNameSources[key];
+            const active = key === source;
+            return (
+              <div
+                key={key}
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 transition-colors ${
+                  active ? 'border-primary/60 bg-primary/5' : 'border-border/60'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSource(key)}
+                  aria-pressed={active}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-medium text-foreground">{item.scope}</span>
+                    <span className="text-muted-foreground">{item.agency}</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{item.instructions}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground/80">{item.steps}</p>
+                </button>
+                <Button asChild variant={active ? 'default' : 'outline'} size="sm">
+                  <a href={item.url} target="_blank" rel="noopener noreferrer">
+                    {item.cta}
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </Button>
               </div>
-              <Button asChild variant={key === source ? 'default' : 'outline'} size="sm">
-                <a href={item.url} target="_blank" rel="noopener noreferrer">
-                  {key === 'nationwide' ? '打开平台首页' : '打开查询'}
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              </Button>
-            </div>
-          ))}
+            );
+          })}
         </div>
-        <p className="text-xs text-muted-foreground">公安部全国入口需登录后进入「便民应用 → 查询同名人数」；如需免登录直接查询，请使用上方湖北公安入口。</p>
+        <p className="text-xs text-muted-foreground">
+          当前记录范围：{service.scope}。点击入口行可切换记录范围；全国入口需登录后进入「便民应用 → 查询同名人数」。
+        </p>
       </div>
+
       {value && <SameNameRecordForm key={JSON.stringify([value, source])} name={value} source={source} />}
       <a
         href="https://www.ris.gov.tw/documents/html/5/2/popudata-quart-pub.html"
@@ -191,7 +207,7 @@ export function SameNameLookupButton({ fullName, compact }: {
         <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>查询同名人数</DialogTitle>
-            <DialogDescription>复制全名，在所选地区的官方页面查询。</DialogDescription>
+            <DialogDescription>复制全名，按下方官方入口的实际页面提示查询；结果可手动记录。</DialogDescription>
           </DialogHeader>
           {open && <SameNameLookupForm fullName={fullName} initialSource={record?.source ?? 'hubei'} />}
         </DialogContent>
