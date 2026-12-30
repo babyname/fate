@@ -167,10 +167,25 @@ try {
   await waitFor(() => evaluate(
     "document.querySelector('[role=\"dialog\"]')?.textContent.includes('官方入口')"
   ), 'same-name dialog', 10000);
+  const sameNameDefault = await evaluate(`(() => {
+    const d = document.querySelector('[role="dialog"]');
+    return {
+      text: d.textContent,
+      links: [...d.querySelectorAll('a[href^="https://"]')].map(a => ({ text: a.textContent.trim(), href: a.href })),
+      saveButtons: [...d.querySelectorAll('button')].filter(b => b.textContent.trim() === '保存').length,
+    };
+  })()`);
+  await screenshot('three-fixes-same-name.png');
+  await evaluate(`(() => {
+    const btn = [...document.querySelectorAll('[role="dialog"] button')]
+      .find(x => x.textContent.includes('展开其他省份入口'));
+    if (btn) btn.click();
+    return true;
+  })()`);
+  await sleep(400);
   const sameNameLinks = await evaluate(
     "[...document.querySelectorAll('[role=\"dialog\"] a[href^=\"https://\"]')].map(a => ({ text: a.textContent.trim(), href: a.href }))"
   );
-  await screenshot('three-fixes-same-name.png');
 
   const unique = (arr) => [...new Set(arr)];
   const featuredSet = new Set(mainNames.featured);
@@ -185,6 +200,10 @@ try {
       && poetryNames.every((n) => !featuredSet.has(n))
       && page2Names.length > 0 && page2Names.every((n) => !poetrySet.has(n))
       && unique(page2Names).length === page2Names.length
+      && sameNameDefault.links.length === 2
+      && sameNameDefault.saveButtons === 0
+      && sameNameDefault.text.includes('展开其他省份入口')
+      && !sameNameDefault.text.includes('记录查询结果')
       && sameNameLinks.length >= 5
       && sameNameLinks.some((a) => a.href.includes('ywtb.mps.gov.cn/newhome/portal/bmcx')),
     progressSeen,

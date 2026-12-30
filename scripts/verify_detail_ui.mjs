@@ -97,19 +97,19 @@ const domRaw = await send('Runtime.evaluate', {
   const zhouyi = text(byHeading('周易卦象'));
   const detail = text(byHeading('释义'));
   const wuXing = text(byHeading('五行分析'));
-  const zodiacTaboo = byHeading('生肖喜忌用字');
+  const zodiacHeadingCount = [...dialog.querySelectorAll('h3')]
+    .filter((x) => /生肖喜忌用字|生肖与星座/.test(x.textContent.trim())).length;
   return {
     heading: text(dialog.querySelector('h2, [role="heading"]')),
     poetryCardPresent: Boolean(byHeading('诗词出处')),
     poetryCardHasCitation: Boolean(byHeading('诗词出处')?.closest('div.glass-card')
       ?.querySelector('p.font-serif')?.textContent?.trim()),
-    baziHasZodiac: bazi.includes('生肖:'),
+    baziHasZodiac: bazi.includes('生肖:') || bazi.includes('星座:'),
     zodiacCardPresent: Boolean(zodiac),
     zodiacCardText: text(zodiac),
+    zodiacHeadingCount,
     wuXingFullReference: wuXing.includes('日主强弱') && wuXing.includes('调候神')
       && wuXing.includes('仇神（参考）') && wuXing.includes('计分') && wuXing.includes('参考'),
-    zodiacTabooCardPresent: Boolean(zodiacTaboo),
-    zodiacTabooCardText: text(zodiacTaboo),
     scorePrecision: /评分明细/.test(dialog.textContent) && /[0-9]+\.[0-9]{2}/.test(dialog.textContent),
     scoreHeadingPresent: /评分明细/.test(dialog.textContent),
     scoreTwoDecimalMatches: (dialog.textContent.match(/[0-9]+\.[0-9]{2}/g) || []).slice(0, 8),
@@ -138,8 +138,13 @@ const checks = {
   zhouyiComplete: dom.zhouyiHasBen && dom.zhouyiHasBian && dom.zhouyiHasYaoCi && dom.zhouyiHasDaXiang,
   meaningCollapsible: dom.meaningHasExpand === true,
   wuXingFullReference: dom.wuXingFullReference === true,
-  zodiacTabooCardPresent: dom.zodiacTabooCardPresent === true,
-  zodiacAssetVersionShown: (dom.zodiacTabooCardText || '').includes('zodiac-taboo-1'),
+  zodiacSingleSection: dom.zodiacHeadingCount === 1,
+  zodiacAssetVersionShown: (dom.zodiacCardText || '').includes('zodiac-taboo-1'),
+  constellationAnalysisPresent: (dom.zodiacCardText || '').includes('星座:')
+    && /星座: (?!—)/.test(dom.zodiacCardText || '')
+    && (dom.zodiacCardText || '').includes('日期范围')
+    && (dom.zodiacCardText || '').includes('四象元素')
+    && (dom.zodiacCardText || '').includes('不参与评分'),
   scoreTwoDecimals: dom.scorePrecision === true,
 };
 const result = { passes: Object.values(checks).every(Boolean) && Boolean(dom && !dom.error), checks, dom, clicked };

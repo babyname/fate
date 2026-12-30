@@ -186,7 +186,7 @@ book, err := engine.Run(ctx, fate.RunRequest{Surname: "...", BornAt: "...", Sex:
 
 - 未知字段返回 400；`avoid_glyphs` / `require_glyphs` 为 JSON 数组。
 - 结果暂存有 TTL、并发上限与取消入口。
-- 同名查询辅助仅复制全名与跳转本机浏览器的官方入口；手动记录只写本机存储。
+- 同名查询辅助仅复制全名与跳转官方入口；默认全国入口，省份入口折叠展开，不采集或存储查询结果。
 
 ---
 
