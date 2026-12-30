@@ -1,7 +1,7 @@
 /**
  * Real-browser acceptance for the three reported fixes:
  *  1. streaming first batch + progressive insertion
- *  2. 候选名册 / 探索更多 disjointness
+ *  2. 候选名册 single catalogue with poetry filter and page-based pagination
  *  3. same-name official entry links
  *
  * Usage: node scripts/verify_three_fixes_ui.mjs <taskId> <out.json> [screenshotDir]
@@ -109,48 +109,55 @@ try {
     return { featured, table, all: [...featured, ...table] };
   })()`);
 
-  await evaluate(`(() => {
-    const tab = [...document.querySelectorAll('[role="tab"]')].find(x => x.textContent.includes('探索更多'));
-    if (!tab) throw new Error('explore tab not found');
-    tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-    tab.click();
-    return true;
-  })()`);
-  try {
-    await waitFor(() => evaluate(
-      "document.body.innerText.includes('来自排名 1001 之后的候选池') && document.querySelectorAll('button.glass-card-hover').length >= 6"
-    ), 'explore section', 15000);
-  } catch (err) {
-    const diag = await evaluate("({ text: document.body.innerText.slice(0, 1200), cards: document.querySelectorAll('button.glass-card-hover').length, tabs: [...document.querySelectorAll('[role=tab]')].map(t => t.textContent.trim()) })");
-    throw new Error(`${err.message} DIAG=${JSON.stringify(diag)}`);
-  }
-  await screenshot('three-fixes-explore.png');
+  const duplicateTabs = await evaluate("document.querySelectorAll('[role=\"tab\"]').length");
+  const catalogueHeader = await evaluate("document.body.innerText.match(/候选名册[^\\n]*/)?.[0] || ''");
 
-  const exploreBefore = await evaluate(
-    "[...document.querySelectorAll('button.glass-card-hover span.font-serif')].map(x => x.textContent.trim())"
-  );
+  // Poetry filter inside the single catalogue (no separate explore tab).
   await evaluate(`(() => {
-    const btn = [...document.querySelectorAll('button')].find(x => x.textContent.includes('继续探索'));
-    if (!btn) throw new Error('load more button not found');
+    const btn = [...document.querySelectorAll('button')].find(x => x.textContent.includes('全部候选'));
+    if (!btn) throw new Error('poetry filter button not found');
     btn.click();
     return true;
   })()`);
   await waitFor(() => evaluate(
-    "document.querySelectorAll('button.glass-card-hover').length > 6"
-  ), 'explore load more', 15000);
-  const exploreAfter = await evaluate(
-    "[...document.querySelectorAll('button.glass-card-hover span.font-serif')].map(x => x.textContent.trim())"
+    "document.body.innerText.includes('（诗词优先）') && document.querySelectorAll('table tbody tr').length > 0 && !([...document.querySelectorAll('button')].find(b => b.textContent.includes('下一页'))?.disabled)"
+  ), 'poetry filter applied', 15000);
+  await screenshot('three-fixes-unified-catalogue.png');
+  const poetryNames = await evaluate(
+    "[...document.querySelectorAll('table tbody tr td span.font-serif')].map(x => x.textContent.trim())"
+  );
+  const poetryTotal = await evaluate(
+    "Number(document.body.innerText.match(/共 (\\d+) 个（诗词优先）/)?.[1] || 0)"
   );
 
+  // Page-based pagination on the same catalogue.
   await evaluate(`(() => {
-    const tab = [...document.querySelectorAll('[role="tab"]')].find(x => x.textContent.includes('命名结果'));
-    if (!tab) throw new Error('main tab not found');
-    tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-    tab.click();
+    const btn = [...document.querySelectorAll('button')].find(x => x.textContent.includes('下一页'));
+    if (!btn) throw new Error('next page button not found');
+    btn.click();
     return true;
   })()`);
-  await waitFor(() => evaluate("document.querySelectorAll('table tbody tr').length >= 20"),
-    'main tab restored', 10000);
+  try {
+    await waitFor(() => evaluate("document.body.innerText.includes('第 2 页 / 共')"),
+      'page 2 loaded', 15000);
+  } catch (err) {
+    const diag = await evaluate("({ text: document.body.innerText.match(/第 \\d+ 页[^\\n]*/)?.[0] || '', buttons: [...document.querySelectorAll('button')].filter(b => b.textContent.includes('页')).map(b => ({ text: b.textContent.trim(), disabled: b.disabled })) })");
+    throw new Error(`${err.message} DIAG=${JSON.stringify(diag)}`);
+  }
+  const page2Names = await evaluate(
+    "[...document.querySelectorAll('table tbody tr td span.font-serif')].map(x => x.textContent.trim())"
+  );
+
+  // Back to all candidates, then open same-name dialog.
+  await evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(x => x.textContent.includes('诗词优先'));
+    if (!btn) throw new Error('reset filter button not found');
+    btn.click();
+    return true;
+  })()`);
+  await waitFor(() => evaluate(
+    "!document.body.innerText.includes('（诗词优先）') && document.querySelectorAll('table tbody tr').length >= 20"
+  ), 'all candidates restored', 15000);
   await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(x => x.textContent.includes('查同名'));
     if (!btn) throw new Error('same-name button not found');
@@ -166,14 +173,18 @@ try {
   await screenshot('three-fixes-same-name.png');
 
   const unique = (arr) => [...new Set(arr)];
-  const mainSet = new Set(mainNames.all);
+  const featuredSet = new Set(mainNames.featured);
+  const poetrySet = new Set(poetryNames);
   const report = {
     passes: progressSeen && previewCards > 0
       && mainNames.table.length >= 20
       && unique(mainNames.all).length === mainNames.all.length
-      && exploreBefore.length >= 6
-      && unique(exploreAfter).length === exploreAfter.length
-      && exploreAfter.every((n) => !mainSet.has(n))
+      && duplicateTabs === 0
+      && catalogueHeader.includes('共 9993 个')
+      && poetryNames.length > 0 && poetryTotal > 0 && poetryTotal < 9993
+      && poetryNames.every((n) => !featuredSet.has(n))
+      && page2Names.length > 0 && page2Names.every((n) => !poetrySet.has(n))
+      && unique(page2Names).length === page2Names.length
       && sameNameLinks.length >= 5
       && sameNameLinks.some((a) => a.href.includes('ywtb.mps.gov.cn/newhome/portal/bmcx')),
     progressSeen,
@@ -181,9 +192,13 @@ try {
     mainFeaturedCount: mainNames.featured.length,
     mainTableCount: mainNames.table.length,
     mainDuplicateCount: mainNames.all.length - unique(mainNames.all).length,
-    exploreBeforeCount: exploreBefore.length,
-    exploreAfterCount: exploreAfter.length,
-    exploreOverlapWithMain: exploreAfter.filter((n) => mainSet.has(n)),
+    duplicateTabs,
+    catalogueHeader,
+    poetryTotal,
+    poetryCount: poetryNames.length,
+    page2Count: page2Names.length,
+    poetryOverlapWithFeatured: poetryNames.filter((n) => featuredSet.has(n)),
+    page1Page2Overlap: page2Names.filter((n) => poetrySet.has(n)),
     sameNameLinks,
   };
   const outPath = path.resolve(OUT);

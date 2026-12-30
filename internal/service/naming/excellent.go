@@ -219,6 +219,26 @@ func (t *ExcellentTable) AllEntries() []ExcellentEntry {
 	return t.entries
 }
 
+// FilteredPage applies filter to entries after skipping the first `skip` ranked
+// entries, and returns the requested page plus the total number of matches.
+func (t *ExcellentTable) FilteredPage(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]ExcellentEntry, int) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	base := min(max(skip, 0), len(t.entries))
+	matched := make([]ExcellentEntry, 0, len(t.entries)-base)
+	for _, e := range t.entries[base:] {
+		if filter == nil || filter(e) {
+			matched = append(matched, e)
+		}
+	}
+	total := len(matched)
+	if pageOffset < 0 || pageOffset >= total || limit <= 0 {
+		return nil, total
+	}
+	end := min(pageOffset+limit, total)
+	return matched[pageOffset:end], total
+}
+
 // Len returns the total number of finalized entries.
 func (t *ExcellentTable) Len() int {
 	t.mu.RLock()
