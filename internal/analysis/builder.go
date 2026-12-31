@@ -1,12 +1,13 @@
-﻿// Package analysis provides name analysis and report generation.
+// Package analysis provides name analysis and report generation.
 package analysis
 
 import (
 	"fmt"
 	"sort"
 
-	"github.com/babyname/fate/v4/internal/chronosfate"
+	"github.com/babyname/fate/v4/asset"
 	"github.com/babyname/fate/v4/ent"
+	"github.com/babyname/fate/v4/internal/chronosfate"
 	"github.com/babyname/fate/v4/internal/rating"
 	"github.com/babyname/fate/v4/internal/wuge"
 	"github.com/babyname/fate/v4/internal/wuxing"
@@ -18,6 +19,13 @@ import (
 func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int, fateData *chronosfate.FateData) NameResult {
 	f1 := c1.ScienceStroke
 	f2 := c2.ScienceStroke
+
+	poetryTable, _, poetryErr := asset.EmbeddedPoetry()
+	if poetryErr != nil {
+		poetryTable = nil
+	}
+	poetry1, hasPoetry1 := poetryOriginFor(poetryTable, c1.Char)
+	poetry2, hasPoetry2 := poetryOriginFor(poetryTable, c2.Char)
 
 	ge := wuge.CalcWuGe(l1, l2, f1, f2)
 	tianGe := ge.TianGe()
@@ -105,7 +113,8 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 			Radical:           c1.Radical,
 			Meaning:           c1.Meaning,
 			IsXiYong:          isXiYong1,
-			HasPoetry:         c1.HasPoetry,
+			HasPoetry:         hasPoetry1,
+			PoetryOrigin:      poetry1,
 		},
 		Char2: CharInfo{
 			Char:              c2.Char,
@@ -119,7 +128,8 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 			Radical:           c2.Radical,
 			Meaning:           c2.Meaning,
 			IsXiYong:          isXiYong2,
-			HasPoetry:         c2.HasPoetry,
+			HasPoetry:         hasPoetry2,
+			PoetryOrigin:      poetry2,
 		},
 		WuGe: &WuGeResult{
 			TianGe: GeItem{
@@ -177,12 +187,30 @@ func BuildNameResult(rank int, surname string, c1, c2 *ent.Character, l1, l2 int
 		ZhouYi:       zhouyiResult,
 		Bazi:         buildBaziSection(fateData),
 		WuXing:       buildWuXingSection(fateData),
+		Zodiac:       buildZodiacSection(fateData, c1, c2),
 		Score:        nr.TotalScore,
 		Grade:        nr.Grade,
 		ScoreDetail:  scoreDetail,
 		Interpret:    nr.Interpret,
-		HasPoetry:    c1.HasPoetry || c2.HasPoetry,
+		HasPoetry:    hasPoetry1 || hasPoetry2,
 	}
+}
+
+func poetryOriginFor(table *asset.PoetryTable, char string) (*PoetryOrigin, bool) {
+	if table == nil {
+		return nil, false
+	}
+	o, ok := table.Lookup(char)
+	if !ok {
+		return nil, false
+	}
+	return &PoetryOrigin{
+		Title:    o.Title,
+		Author:   o.Author,
+		Dynasty:  o.Dynasty,
+		Sentence: o.Sentence,
+		Type:     o.Type,
+	}, true
 }
 
 // CollectTopNames collects name results from the given sources, optionally filters them,
@@ -246,4 +274,43 @@ func buildWuXingSection(fateData *chronosfate.FateData) *WuXingSection {
 		ws.Analysis = fateData.GeJuInfo.Analysis
 	}
 	return ws
+}
+
+func buildZodiacSection(fateData *chronosfate.FateData, c1, c2 *ent.Character) *ZodiacSection {
+	if fateData == nil || fateData.BaziInfo.Zodiac == "" {
+		return nil
+	}
+	table, _, err := asset.EmbeddedZodiac()
+	if err != nil {
+		return nil
+	}
+	zodiac := fateData.BaziInfo.Zodiac
+	rec, ok := table.LookupZodiac(zodiac)
+	if !ok {
+		return nil
+	}
+	zs := &ZodiacSection{
+		Zodiac:         zodiac,
+		Branch:         rec.Branch,
+		AssetVersion:   table.Version(),
+		FavoredCovered: rec.FavoredCovered,
+		FavoredChars:   []string{},
+		TabooChars:     []string{},
+	}
+	for _, c := range []*ent.Character{c1, c2} {
+		if c == nil {
+			continue
+		}
+		fav, taboo, _ := table.Hit(rec.Branch, c.Char)
+		if fav {
+			zs.FavoredChars = append(zs.FavoredChars, c.Char)
+		}
+		if taboo {
+			zs.TabooChars = append(zs.TabooChars, c.Char)
+		}
+	}
+	if !rec.FavoredCovered {
+		zs.Note = "该生肖喜用字资料未覆盖，当前仅使用忌用字与生肖五行评估"
+	}
+	return zs
 }

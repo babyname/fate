@@ -1,0 +1,789 @@
+[
+  {
+    "glyph": "明",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 8
+    },
+    "element": "水",
+    "readings": [
+      "míng"
+    ],
+    "sense": "会意 甲骨文以日 月”发光表示明亮 小篆从月囧 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#明"
+    ]
+  },
+  {
+    "glyph": "清",
+    "strokes": {
+      "modern": 11,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "水",
+    "readings": [
+      "qīng"
+    ],
+    "sense": "形声 从水 青声 青” 碧绿透彻 也有表意作用 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#清"
+    ]
+  },
+  {
+    "glyph": "安",
+    "strokes": {
+      "modern": 6,
+      "traditional": 6,
+      "classical": 6
+    },
+    "element": "土",
+    "readings": [
+      "ān"
+    ],
+    "sense": "会意 从女”在宀”下 表示无危险 本义安定 安全",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#安"
+    ]
+  },
+  {
+    "glyph": "宁",
+    "strokes": {
+      "modern": 5,
+      "traditional": 5,
+      "classical": 14
+    },
+    "element": "火",
+    "readings": [
+      "níng",
+      "nìng"
+    ],
+    "sense": "本作寍” 从宀 从心 从皿 表示住在屋里有饭吃就",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "寧"
+    ],
+    "attribution": [
+      "lexicon-1000#宁"
+    ]
+  },
+  {
+    "glyph": "梓",
+    "strokes": {
+      "modern": 11,
+      "traditional": 11,
+      "classical": 11
+    },
+    "element": "木",
+    "readings": [
+      "zǐ"
+    ],
+    "sense": "形声 从木 宰省声 本义木名 即梓树 同本义 建",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#梓"
+    ]
+  },
+  {
+    "glyph": "涵",
+    "strokes": {
+      "modern": 11,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "水",
+    "readings": [
+      "hán"
+    ],
+    "sense": "同涵” 沉浸 浛天荡荡望沧沧 乘桴轻漾著日旁 -",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#涵"
+    ]
+  },
+  {
+    "glyph": "辰",
+    "strokes": {
+      "modern": 7,
+      "traditional": 7,
+      "classical": 7
+    },
+    "element": "土",
+    "readings": [
+      "chén"
+    ],
+    "sense": "象形 金文字形 是蛤蚌壳之类软体动物的形象 蜃”",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#辰"
+    ]
+  },
+  {
+    "glyph": "瑶",
+    "strokes": {
+      "modern": 14,
+      "traditional": 15,
+      "classical": 15
+    },
+    "element": "火",
+    "readings": [
+      "yáo"
+    ],
+    "sense": "形声 从玉 本义似玉的美石 同本义 亦泛指美玉 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "瑤"
+    ],
+    "attribution": [
+      "lexicon-1000#瑶"
+    ]
+  },
+  {
+    "glyph": "林",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 8
+    },
+    "element": "木",
+    "readings": [
+      "lín"
+    ],
+    "sense": "会意 从二木 表示树木丛生 本义丛聚的树木或竹子",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#林"
+    ]
+  },
+  {
+    "glyph": "禾",
+    "strokes": {
+      "modern": 5,
+      "traditional": 5,
+      "classical": 5
+    },
+    "element": "水",
+    "readings": [
+      "hé"
+    ],
+    "sense": "象形 金文字形 象垂穗的禾本科农作物『字部首之一",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#禾"
+    ]
+  },
+  {
+    "glyph": "夕",
+    "strokes": {
+      "modern": 3,
+      "traditional": 3,
+      "classical": 3
+    },
+    "element": "金",
+    "readings": [
+      "xī"
+    ],
+    "sense": "指事 从月半见 本义黄昏 傍晚 同本义 夕 莫也",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#夕"
+    ]
+  },
+  {
+    "glyph": "然",
+    "strokes": {
+      "modern": 12,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "金",
+    "readings": [
+      "rán"
+    ],
+    "sense": "会意兼形声 下形 上声 四点是火的变形 是狗肉的",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#然"
+    ]
+  },
+  {
+    "glyph": "文",
+    "strokes": {
+      "modern": 4,
+      "traditional": 4,
+      "classical": 4
+    },
+    "element": "水",
+    "readings": [
+      "wén"
+    ],
+    "sense": "象形 甲骨文此字象纹理纵横交错形 文”是汉字的一",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#文"
+    ]
+  },
+  {
+    "glyph": "武",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 8
+    },
+    "element": "水",
+    "readings": [
+      "wǔ"
+    ],
+    "sense": "会意 从止 从戈 据甲骨文 人持戈行进 表示要动",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#武"
+    ]
+  },
+  {
+    "glyph": "博",
+    "strokes": {
+      "modern": 12,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "水",
+    "readings": [
+      "bó"
+    ],
+    "sense": "形声 从十 尃声 十”意思是四方中央齐备 尃”有",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#博"
+    ]
+  },
+  {
+    "glyph": "雅",
+    "strokes": {
+      "modern": 12,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "木",
+    "readings": [
+      "yǎ",
+      "yā"
+    ],
+    "sense": "形声 从隹 牙声 从隹 与鸟有关 本义鸟名 乌鸦",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#雅"
+    ]
+  },
+  {
+    "glyph": "轩",
+    "strokes": {
+      "modern": 7,
+      "traditional": 10,
+      "classical": 10
+    },
+    "element": "土",
+    "readings": [
+      "xuān"
+    ],
+    "sense": "形声 从车 干声 本义中国古代一种前顶较高而有帷",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "軒"
+    ],
+    "attribution": [
+      "lexicon-1000#轩"
+    ]
+  },
+  {
+    "glyph": "宇",
+    "strokes": {
+      "modern": 6,
+      "traditional": 6,
+      "classical": 6
+    },
+    "element": "土",
+    "readings": [
+      "yǔ"
+    ],
+    "sense": "形声 从宀 于声 宀”表示房屋 本义屋檐 同本义",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#宇"
+    ]
+  },
+  {
+    "glyph": "泽",
+    "strokes": {
+      "modern": 8,
+      "traditional": 9,
+      "classical": 9
+    },
+    "element": "水",
+    "readings": [
+      "zé"
+    ],
+    "sense": "形声 从水 瞘声 本义光泽 润泽 同本义 泽 光",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "澤"
+    ],
+    "attribution": [
+      "lexicon-1000#泽"
+    ]
+  },
+  {
+    "glyph": "浩",
+    "strokes": {
+      "modern": 10,
+      "traditional": 11,
+      "classical": 11
+    },
+    "element": "水",
+    "readings": [
+      "hào"
+    ],
+    "sense": "形声 从水 告声 本义水势浩大 同本义 浩 浇也",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#浩"
+    ]
+  },
+  {
+    "glyph": "思",
+    "strokes": {
+      "modern": 9,
+      "traditional": 9,
+      "classical": 9
+    },
+    "element": "金",
+    "readings": [
+      "sāi",
+      "sī"
+    ],
+    "sense": "会意兼形声 从心 从囟 囟亦声 囟脑子 古人认为",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#思"
+    ]
+  },
+  {
+    "glyph": "睿",
+    "strokes": {
+      "modern": 14,
+      "traditional": 14,
+      "classical": 14
+    },
+    "element": "金",
+    "readings": [
+      "ruì"
+    ],
+    "sense": "会意 《说文》 从目 从谷省 空虚的山洼 有畅通",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#睿"
+    ]
+  },
+  {
+    "glyph": "慧",
+    "strokes": {
+      "modern": 15,
+      "traditional": 15,
+      "classical": 15
+    },
+    "element": "水",
+    "readings": [
+      "huì"
+    ],
+    "sense": "形声 从心 彗声 本义聪明 有才智 同本义 慧 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#慧"
+    ]
+  },
+  {
+    "glyph": "嘉",
+    "strokes": {
+      "modern": 14,
+      "traditional": 14,
+      "classical": 14
+    },
+    "element": "木",
+    "readings": [
+      "jiā"
+    ],
+    "sense": "形声 从壴 加声 本义善 美 同本义 嘉 美也 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#嘉"
+    ]
+  },
+  {
+    "glyph": "懿",
+    "strokes": {
+      "modern": 22,
+      "traditional": 22,
+      "classical": 22
+    },
+    "element": "土",
+    "readings": [
+      "yì"
+    ],
+    "sense": "形声 从壹 恣声 壹”表示专一 本义美好 同本义",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#懿"
+    ]
+  },
+  {
+    "glyph": "岚",
+    "strokes": {
+      "modern": 7,
+      "traditional": 7,
+      "classical": 12
+    },
+    "element": "土",
+    "readings": [
+      "lán"
+    ],
+    "sense": "形声 从山 葻声 本义山林中的雾气 同本义 未夜",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "嵐"
+    ],
+    "attribution": [
+      "lexicon-1000#岚"
+    ]
+  },
+  {
+    "glyph": "峰",
+    "strokes": {
+      "modern": 10,
+      "traditional": 10,
+      "classical": 10
+    },
+    "element": "水",
+    "readings": [
+      "fēng"
+    ],
+    "sense": "形声 从山 峯声 本义山顶 同本义 峯 山聑也 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "峯"
+    ],
+    "attribution": [
+      "lexicon-1000#峰"
+    ]
+  },
+  {
+    "glyph": "岩",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 23
+    },
+    "element": "土",
+    "readings": [
+      "yán"
+    ],
+    "sense": "形声 从山 严声 岩”为会意字 从山 从石 本义",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "巖"
+    ],
+    "attribution": [
+      "lexicon-1000#岩"
+    ]
+  },
+  {
+    "glyph": "柏",
+    "strokes": {
+      "modern": 9,
+      "traditional": 9,
+      "classical": 9
+    },
+    "element": "木",
+    "readings": [
+      "bǎi",
+      "bó"
+    ],
+    "sense": "形声 从木 白声 本义木名 柏树 也称椈” 柏科",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#柏"
+    ]
+  },
+  {
+    "glyph": "松",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 8
+    },
+    "element": "木",
+    "readings": [
+      "sōng"
+    ],
+    "sense": "形声 从木 公声 本义松科植物的总称 同本义 松",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "松"
+    ],
+    "attribution": [
+      "lexicon-1000#松"
+    ]
+  },
+  {
+    "glyph": "梅",
+    "strokes": {
+      "modern": 11,
+      "traditional": 11,
+      "classical": 11
+    },
+    "element": "木",
+    "readings": [
+      "méi"
+    ],
+    "sense": "形声 从木 每声 本义楠木 同本义 其木多梅梓 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#梅"
+    ]
+  },
+  {
+    "glyph": "竹",
+    "strokes": {
+      "modern": 6,
+      "traditional": 6,
+      "classical": 6
+    },
+    "element": "木",
+    "readings": [
+      "zhú"
+    ],
+    "sense": "象形 小篆字形 象竹茎与下垂的叶片 竹”是汉字的",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#竹"
+    ]
+  },
+  {
+    "glyph": "兰",
+    "strokes": {
+      "modern": 5,
+      "traditional": 5,
+      "classical": 23
+    },
+    "element": "木",
+    "readings": [
+      "lán"
+    ],
+    "sense": "形声 从苃 阑声 本义兰草 即泽兰 同本义 蘭 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "蘭"
+    ],
+    "attribution": [
+      "lexicon-1000#兰"
+    ]
+  },
+  {
+    "glyph": "菊",
+    "strokes": {
+      "modern": 11,
+      "traditional": 14,
+      "classical": 14
+    },
+    "element": "木",
+    "readings": [
+      "jú"
+    ],
+    "sense": "形声 从苃 匊声 本义植物名 通称菊花” 同本义",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#菊"
+    ]
+  },
+  {
+    "glyph": "云",
+    "strokes": {
+      "modern": 4,
+      "traditional": 4,
+      "classical": 12
+    },
+    "element": "水",
+    "readings": [
+      "yún"
+    ],
+    "sense": "象形 《说文》古文字形 象云回转形 雲”为会意字",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "雲"
+    ],
+    "attribution": [
+      "lexicon-1000#云"
+    ]
+  },
+  {
+    "glyph": "雨",
+    "strokes": {
+      "modern": 8,
+      "traditional": 8,
+      "classical": 8
+    },
+    "element": "水",
+    "readings": [
+      "yù",
+      "yǔ"
+    ],
+    "sense": "雨 从云层中降向地面的水 雨 濡物者也 --《管",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#雨"
+    ]
+  },
+  {
+    "glyph": "星",
+    "strokes": {
+      "modern": 9,
+      "traditional": 9,
+      "classical": 9
+    },
+    "element": "金",
+    "readings": [
+      "xīng"
+    ],
+    "sense": "象形 从晶 生声 晶象形 本义星星 同本义 星 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#星"
+    ]
+  },
+  {
+    "glyph": "月",
+    "strokes": {
+      "modern": 4,
+      "traditional": 4,
+      "classical": 4
+    },
+    "element": "木",
+    "readings": [
+      "yuè"
+    ],
+    "sense": "象形 甲骨文字形 象半月形 月”是汉字部首之一 ",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#月"
+    ]
+  },
+  {
+    "glyph": "阳",
+    "strokes": {
+      "modern": 6,
+      "traditional": 12,
+      "classical": 12
+    },
+    "element": "土",
+    "readings": [
+      "yáng"
+    ],
+    "sense": "形声 从阜 ? 同本义 阳 高明也 --《说文》",
+    "admissible": true,
+    "tier": "common",
+    "variants": [
+      "陽"
+    ],
+    "attribution": [
+      "lexicon-1000#阳"
+    ]
+  },
+  {
+    "glyph": "春",
+    "strokes": {
+      "modern": 9,
+      "traditional": 9,
+      "classical": 9
+    },
+    "element": "金",
+    "readings": [
+      "chūn"
+    ],
+    "sense": "会意 甲骨文字形 从草 木 草木春时生长 中间是",
+    "admissible": true,
+    "tier": "common",
+    "variants": [],
+    "attribution": [
+      "lexicon-1000#春"
+    ]
+  }
+]

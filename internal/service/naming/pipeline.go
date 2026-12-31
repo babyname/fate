@@ -109,21 +109,57 @@ func (p *Pipeline) GenerateStream(ctx context.Context, req GenerateRequest, onBa
 	var batchMu sync.Mutex
 	batchSeq := 0
 
+	// push serializes snapshots so an older worker callback can never overwrite
+	// a newer one. A 40-name preview fills both the featured row and the first
+	// candidate page immediately, then keeps inserting as better names arrive.
+	push := func() {
+		batchMu.Lock()
+		defer batchMu.Unlock()
+		snapshot := heapPreview(table, 40, surname, strokes)
+		if len(snapshot) == 0 {
+			return
+		}
+		onBatch(StreamBatch{
+			TopResults: snapshot,
+			Total:      table.HeapLen(),
+			IsFinal:    false,
+		})
+	}
+
 	cb := func() {
 		batchMu.Lock()
-		seq := batchSeq + 1
-		batchSeq = seq
+		batchSeq++
+		should := batchSeq == 1 || batchSeq%2 == 0
 		batchMu.Unlock()
-
-		if seq == 1 || seq%2 == 0 {
-			snapshot := heapPreview(table, 10, surname, strokes)
-			onBatch(StreamBatch{
-				TopResults: snapshot,
-				Total:      table.HeapLen(),
-				IsFinal:    false,
-			})
+		if should {
+			push()
 		}
 	}
+
+	// Emit a steady heartbeat while workers run so the UI never stalls with a
+	// static list during long scoring chunks.
+	stopHeartbeat := make(chan struct{})
+	var heartbeat sync.WaitGroup
+	heartbeat.Add(1)
+	go func() {
+		defer heartbeat.Done()
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if table.HeapLen() > 0 {
+					push()
+				}
+			case <-stopHeartbeat:
+				return
+			}
+		}
+	}()
+	defer func() {
+		close(stopHeartbeat)
+		heartbeat.Wait()
+	}()
 
 	runScoringParallel(ctx, lucky, rater, table, poetrySet, chars, req.Filter, cb)
 
@@ -228,6 +264,21 @@ func (r *GenerateResult) Candidates(offset, limit int) []analysis.NameResult {
 		}
 	}
 	return names
+}
+
+// CandidatesFiltered builds full results for a filtered page of the finalized table.
+func (r *GenerateResult) CandidatesFiltered(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]analysis.NameResult, int) {
+	entries, total := r.ExcellentTable.FilteredPage(skip, pageOffset, limit, filter)
+	if len(entries) == 0 {
+		return []analysis.NameResult{}, total
+	}
+	names := make([]analysis.NameResult, 0, len(entries))
+	for i, entry := range entries {
+		if name, ok := r.buildCandidate(entry, skip+pageOffset+i+1); ok {
+			names = append(names, name)
+		}
+	}
+	return names, total
 }
 
 // Candidate finds a generated pair and builds its full result with its catalogue rank.

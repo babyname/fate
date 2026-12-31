@@ -29,7 +29,7 @@ export function CandidateTable({ results }: CandidateTableProps) {
           cmp = a.full_name.localeCompare(b.full_name, 'zh');
           break;
         case 'san_cai':
-          cmp = a.san_cai.localeCompare(b.san_cai, 'zh');
+          cmp = (a.san_cai || '').localeCompare(b.san_cai || '', 'zh');
           break;
       }
       return sortDesc ? -cmp : cmp;
@@ -114,7 +114,7 @@ export function CandidateTable({ results }: CandidateTableProps) {
                     <Star
                       className={`h-3 w-3 ${result.score >= 90 ? 'text-amber-400' : result.score >= 75 ? 'text-blue-400' : 'text-muted-foreground'}`}
                     />
-                    <span className="font-mono font-medium">{result.score.toFixed(0)}</span>
+                    <span className="font-mono font-medium">{result.score.toFixed(2)}</span>
                   </div>
                 </td>
                 <td className="px-4 py-3">

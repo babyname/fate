@@ -1,0 +1,11 @@
+{
+  "asset_version": "zodiac-taboo-1",
+  "record_count": 12,
+  "sha256": "6ee6f1513481d11c7f47c3e6a076ccaddefe6b8872c013901f9ffae29e1e6cda",
+  "field_floors": {
+    "branch": 1.0,
+    "zodiac": 1.0,
+    "taboo_glyphs": 1.0,
+    "source": 1.0
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "asset_version": "lexicon-golden-1",
+  "record_count": 12,
+  "sha256": "4fbb7b06e159e0bdb45bc421df49238b590574684389d5cd2b18da3ef98ac376",
+  "field_floors": {
+    "glyph": 1.0,
+    "strokes.modern": 1.0,
+    "strokes.traditional": 1.0,
+    "strokes.classical": 1.0,
+    "element": 1.0,
+    "readings": 1.0,
+    "sense": 1.0,
+    "admissible": 1.0,
+    "tier": 1.0
+  }
+}

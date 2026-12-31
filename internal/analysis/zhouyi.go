@@ -34,6 +34,7 @@ func CalcZhouYi(l1, l2, f1, f2 int) *ZhouYiBasic {
 		result.BenGuaName = benGua.Ming
 		result.BenGuaDesc = benGua.GuaYi
 		result.BenGuaJiXiong = benGua.JiXiong
+		result.BenGuaTuanText = benGua.TuanText
 	}
 
 	if benGua != nil && benGua.XiangText != "" {
@@ -42,6 +43,8 @@ func CalcZhouYi(l1, l2, f1, f2 int) *ZhouYiBasic {
 
 	if bianGua != nil {
 		result.BianGuaName = bianGua.Ming
+		result.BianGuaDesc = bianGua.GuaYi
+		result.BianGuaJiXiong = bianGua.JiXiong
 	}
 
 	bianYaoPos := y.GetBianYao()
@@ -50,6 +53,11 @@ func CalcZhouYi(l1, l2, f1, f2 int) *ZhouYiBasic {
 		result.DongYaoDesc = fmt.Sprintf("动爻%s（在第%d爻）", yaoNames[bianYaoPos], bianYaoPos+1)
 		yaoJiXiong := getYaoJiXiong(bianGua, bianYaoPos)
 		result.DongYaoJiXiong = yaoJiXiong
+		// The moving-line text belongs to the primary hexagram (本卦),
+		// while DongYaoJiXiong keeps the existing changed-hexagram scoring basis.
+		if benGua != nil && benGua.Yaos[bianYaoPos] != nil {
+			result.DongYaoCi = benGua.Yaos[bianYaoPos].Ci
+		}
 	}
 
 	if benGua != nil {

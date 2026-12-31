@@ -1,76 +1,68 @@
 # FATE · Name Generation
 
-Enter a surname and a birth time; FATE combines Bazi elemental preferences, three-talent/five-grid numerology, phonetics and character meaning into a shortlist of **explained, comparable** names. Everything runs locally — names and birth dates are never uploaded.
+Enter a surname and a birth time to get a shortlist of **explained, comparable** names. Everything runs on your own computer — names and birth dates are never uploaded.
 
 [![Latest release](https://img.shields.io/github/v/release/babyname/fate)](https://github.com/babyname/fate/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) · [中文](README.md) · [Developer docs](docs/DEVELOPMENT.md)
 
 ---
 
+## Get started
+
+1. Open the [latest release](https://github.com/babyname/fate/releases/latest), download the archive for your system and unpack it.
+2. **Double-click `fate`** (`fate.exe` on Windows).
+3. Your browser opens **http://127.0.0.1:18080** automatically. Fill in surname, birth date/time and gender, then click "开始命名".
+
+> On first launch the local character lexicon is initialised automatically; this takes about half a minute. Later launches start immediately. Close the program window to quit. If the browser does not open automatically, visit the address above manually.
+
+---
+
 ## Screenshots
 
-| Home | Results |
+| Home | Results: featured and more recommendations |
 | :---: | :---: |
 | ![Home](docs/screenshots/home.png) | ![Results](docs/screenshots/results.png) |
 
-| Table view | Card view |
+| Candidate table: sorting, pagination and five-grid luck | Card view: meanings, elements and same-name lookup |
 | :---: | :---: |
 | ![Table](docs/screenshots/table.png) | ![Cards](docs/screenshots/cards.png) |
 
-Captured from the running v4.3.0 Web UI; see [capture notes](docs/screenshots/README.md).
+| Detail: Bazi reference and zodiac taboo characters | Detail: score breakdown and Zhouyi interpretation |
+| :---: | :---: |
+| ![Bazi and zodiac](docs/screenshots/detail.png) | ![Score and Zhouyi](docs/screenshots/detail-zhouyi.png) |
 
 ---
 
-## Get started
+## Features
 
-### CLI (no Go toolchain required)
-
-1. Download the archive for your OS from the [latest release](https://github.com/babyname/fate/releases/latest) and unpack it.
-2. If the release includes a `fate-v*.zip` database bundle, unpack it next to the binary; otherwise initialise the database from source as shown below.
-3. Run:
-
-```bash
-fate name -s 张 -b "2024/06/15 10:30" -g boy
-```
-
-Options: `-s` surname, `-b` birth date/time, `-g` gender (`boy`/`girl`), `-f` characters to avoid, `-o` output file.
-
-### Web UI (recommended)
-
-Requires **Go 1.22+**. The frontend is embedded; Bun/Node is not needed at runtime.
-
-```bash
-git clone https://github.com/babyname/fate.git
-cd fate
-go mod download
-go run ./cmd/dbinit      # one-time local database setup
-go run ./cmd/server
-```
-
-Open **http://localhost:18080**, fill in surname, birth date and gender, then click "开始命名". All HTTP endpoints live under `/api/v1/*`; see the [developer docs](docs/DEVELOPMENT.md).
+| Feature | Description |
+| --- | --- |
+| **Explainable scoring** | Five weighted dimensions (cultural impression, Bazi elements, zodiac, five-grid numerology, phonetics) with two-decimal totals and stable ordering across pages. |
+| **Bazi and命理 reference** | Four pillars and elemental distribution from birth time; the detail view shows preferences, day-master strength, seasonal adjustment, useful god, hostile god and structure, clearly labelled **scoring** or **reference**. |
+| **Zodiac and constellation** | Taboo characters for all 12 zodiacs (favored characters only where verifiable sources exist, currently the Rat); the detail view also shows constellation dates, element and naming inspiration as reference only. |
+| **Five grids, three talents and Zhouyi** | Luck ratings for all five grids and three-talent configuration; detail view shows primary/transformed hexagram, great image, judgment and moving-line text. |
+| **Candidate catalogue and same-name lookup** | A single catalogue of all 9,993 candidates with table/card views, poetry-first filtering and pagination; one-click copy plus official same-name query pages (nationwide by default, provincial entries collapsible). |
 
 ---
-
-## What you get
-
-- **Explainable scoring** — five weighted dimensions (cultural impression, Bazi elements, zodiac, five-grid numerology, phonetics), each with a breakdown. Half-lucky grids are scored in their own tier.
-- **Bazi preference** — four pillars from the birth time, used to filter characters by element.
-- **Five grids & three talents** — luck ratings for all five grids, visible in the shortlist and detail view.
-- **Comparable shortlist** — sortable/paginated table, cards with grid luck, and batched "explore more" with an explicit exhausted state.
-- **Official same-name lookup** — copy the full name, open an official query page, and optionally record the result locally in your browser.
 
 ## FAQ
 
-**Is my data uploaded?** No. Generation and scoring are local; the same-name feature only copies text and opens an official page. Records stay in browser storage.
+**Is my data uploaded?** No. Generation, scoring and the lexicon all run locally; the same-name feature only copies text and opens an official page.
 
-**Why is birth time required?** It drives the Bazi calculation and elemental filtering. Format: `YYYY/MM/DD HH:MM`.
+**Why is birth time required?** It drives the four pillars, elemental distribution and preferences used in scoring. Format: `YYYY/MM/DD HH:MM`.
+
+**Do all命理 fields affect the score?** No. The "喜（计分）／忌（计分）" elements participate in scoring; day-master strength, seasonal adjustment, useful god, hostile god and structure are reference only and do not change ordering.
+
+**Why do some zodiacs have no favored characters?** Favored characters are included only where verifiable source data exists (currently the Rat). Other zodiacs use taboo characters and zodiac-element scoring, with an explicit coverage notice.
 
 **Is the highest score always the best name?** The score is a weighted, explainable reference, not a verdict. Check the detail breakdown, character meanings and your own preferences.
 
-**Where are name scoring and poetry search?** Their backend endpoints are not implemented; the UI entry points were removed in v4.3.0 to avoid broken clicks. See [#146](https://github.com/babyname/fate/issues/146).
+**Where are name scoring and poetry search?** Their backend endpoints are not implemented; the UI entry points were removed to avoid broken clicks. See [#146](https://github.com/babyname/fate/issues/146).
 
 ---
 
-Architecture, directory layout, API reference, library usage and release engineering: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Cleanup analysis: [#147](https://github.com/babyname/fate/issues/147).
+## More
+
+For source builds, CLI usage, Web API and result-fixity details, see [Developer docs](docs/DEVELOPMENT.md) and [Repository conventions](AGENTS.md).
 
 ## License
 

@@ -1,46 +1,63 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { NameResult } from '@/types/api';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NameCard } from '@/components/naming/NameCard';
-import { ExploreSection } from '@/components/naming/ExploreSection';
 import { CandidateTable } from '@/components/naming/CandidateTable';
 import { SameNameLookupButton } from '@/components/naming/SameNameLookup';
 import { useAppStore } from '@/store/app';
 import { api } from '@/lib/api';
-import { ArrowLeft, Grid3X3, List, Search } from 'lucide-react';
+import { ArrowLeft, BookOpen, Grid3X3, List, Loader2 } from 'lucide-react';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 200;
+// 精选好名 (top 3) + 更多推荐 (4..7) occupy the first 7 ranks; the candidate
+// catalogue starts at rank 8 so the same tab never repeats a name.
+const CATALOGUE_START = 7;
+const FEATURED_COUNT = 7;
+
+function mergePreview(previous: NameResult[], incoming: NameResult[]): NameResult[] {
+  const byName = new Map(previous.map((item) => [item.full_name, item]));
+  for (const item of incoming) {
+    if (!byName.has(item.full_name)) byName.set(item.full_name, item);
+  }
+  return [...byName.values()].sort((a, b) => b.score - a.score).slice(0, PAGE_SIZE);
+}
 
 export function ResultsPage() {
   const { taskId } = useParams<{ taskId: string }>();
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
-  const [exploreVisited, setExploreVisited] = useState(false);
+  const [poetryOnly, setPoetryOnly] = useState(false);
+  const [taskState, setTaskState] = useState<'computing' | 'done' | 'failed'>('computing');
   const [currentPage, setCurrentPage] = useState(1);
   const [pagedNames, setPagedNames] = useState<NameResult[]>([]);
   const [featuredNames, setFeaturedNames] = useState<NameResult[]>([]);
+  const [previewNames, setPreviewNames] = useState<NameResult[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [allTotal, setAllTotal] = useState(0);
+  const [batch, setBatch] = useState(0);
   const [loadingPagination, setLoadingPagination] = useState(false);
-  const [polling, setPolling] = useState(true);
   const [pollError, setPollError] = useState('');
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const activeRef = useRef(true);
 
   const setStoreTopNames = useAppStore((s) => s.setTopNames);
   const setStoreTotal = useAppStore((s) => s.setTotal);
   const setIsGenerating = useAppStore((s) => s.setIsGenerating);
 
-  const loadPage = useCallback(async (page: number) => {
+  const loadPage = useCallback(async (page: number, onlyPoetry: boolean) => {
     if (!taskId) return;
     setLoadingPagination(true);
     try {
-      const res = await api.getNames(taskId, page, PAGE_SIZE);
+      const res = await api.getNames(taskId, page, PAGE_SIZE, CATALOGUE_START, onlyPoetry);
       const names = res.names ?? [];
       setPagedNames(names);
-      if (res.page === 1) setFeaturedNames(names.slice(0, 7));
+      if (page === 1 && !onlyPoetry) {
+        const featured = await api.getNames(taskId, 1, FEATURED_COUNT, 0);
+        setFeaturedNames(featured.names ?? []);
+      }
       setTotalCount(res.total);
+      if (!onlyPoetry) setAllTotal(res.total);
       setCurrentPage(res.page);
       setStoreTopNames(names);
       setStoreTotal(res.total);
@@ -51,51 +68,50 @@ export function ResultsPage() {
     }
   }, [taskId, setStoreTopNames, setStoreTotal]);
 
-  const onGenerationDone = useCallback(async () => {
-    await loadPage(1);
-    setPolling(false);
-    setIsGenerating(false);
-  }, [loadPage, setIsGenerating]);
-
   useEffect(() => {
+    activeRef.current = true;
     if (!taskId) return;
-    setPolling(true);
+    setTaskState('computing');
+    setPoetryOnly(false);
     setIsGenerating(true);
 
-    pollRef.current = setInterval(async () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = async () => {
       try {
         const status = await api.getTaskStatus(taskId);
-        if (status.state === 'done') {
-          if (pollRef.current) clearInterval(pollRef.current);
-          await onGenerationDone();
-        } else if (status.state === 'failed') {
-          if (pollRef.current) clearInterval(pollRef.current);
-          setPolling(false);
-          setIsGenerating(false);
-          setPollError(status.error || '生成失败');
+        if (!activeRef.current) return;
+        setBatch(status.batch ?? 0);
+        setTotalCount(status.total ?? 0);
+        if (status.state === 'computing') {
+          const res = await api.getTaskResult(taskId);
+          if (!activeRef.current) return;
+          setPreviewNames((prev) => mergePreview(prev, res.top_names ?? []));
+          timer = setTimeout(tick, 400);
+          return;
         }
-      } catch (error) {
-        if (pollRef.current) clearInterval(pollRef.current);
-        setPolling(false);
+        if (status.state === 'done') {
+          await loadPage(1, false);
+          if (!activeRef.current) return;
+          setTaskState('done');
+          setIsGenerating(false);
+          return;
+        }
+        setPollError(status.error || '生成失败');
+        setTaskState('failed');
         setIsGenerating(false);
+      } catch (error) {
+        if (!activeRef.current) return;
         setPollError(error instanceof Error ? error.message : '读取命名任务失败。');
+        setTaskState('failed');
+        setIsGenerating(false);
       }
-    }, 500);
-
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [taskId, onGenerationDone, setIsGenerating]);
-
-  if (polling) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 space-y-4">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-outline-variant border-t-primary" />
-        <p className="text-lg font-medium text-foreground">正在生成名字...</p>
-        <p className="text-sm text-muted-foreground font-mono">Task: {taskId}</p>
-      </div>
-    );
-  }
+    void tick();
+    return () => {
+      activeRef.current = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [taskId, loadPage, setIsGenerating]);
 
   if (pollError) {
     return (
@@ -109,7 +125,20 @@ export function ResultsPage() {
     );
   }
 
-  if (pagedNames.length === 0 && !loadingPagination) {
+  const computing = taskState === 'computing';
+  const displayFeatured = computing ? previewNames.slice(0, FEATURED_COUNT) : featuredNames;
+  const displayCatalogue = computing ? previewNames.slice(Math.min(FEATURED_COUNT, previewNames.length)) : pagedNames;
+  const top3 = displayFeatured.slice(0, 3);
+  const moreNames = displayFeatured.slice(3);
+  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+
+  const togglePoetryOnly = () => {
+    const next = !poetryOnly;
+    setPoetryOnly(next);
+    void loadPage(1, next);
+  };
+
+  if (!computing && displayFeatured.length === 0 && displayCatalogue.length === 0 && !loadingPagination) {
     return (
       <div className="flex flex-col items-center justify-center py-24 space-y-4">
         <p className="text-lg text-muted-foreground">暂无结果</p>
@@ -121,10 +150,6 @@ export function ResultsPage() {
     );
   }
 
-  const top3 = featuredNames.slice(0, 3);
-  const moreNames = featuredNames.slice(3);
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-3">
@@ -135,113 +160,123 @@ export function ResultsPage() {
           <h1 className="font-serif text-xl font-semibold text-foreground">命名结果</h1>
           <p className="text-xs text-muted-foreground font-mono">Task: {taskId}</p>
         </div>
-        <Badge variant="celestial">{totalCount} 个候选</Badge>
+        <Badge variant="celestial">{computing ? `已展示 ${previewNames.length} 个` : `${allTotal + CATALOGUE_START} 个候选`}</Badge>
         <div className="h-px flex-1 bg-gradient-to-r from-outline-variant to-transparent" />
       </div>
 
-      <Tabs defaultValue="main" onValueChange={(value) => {
-        if (value === 'explore') setExploreVisited(true);
-      }}>
-        <TabsList className="w-full sm:w-auto">
-          <TabsTrigger value="main">命名结果</TabsTrigger>
-          <TabsTrigger value="explore" className="gap-2">
-            <Search className="h-4 w-4" />
-            探索更多
-          </TabsTrigger>
-        </TabsList>
+      {computing && (
+        <div role="status" className="glass-card flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <span>正在生成名字，已展示 {previewNames.length} 个候选，后续结果将持续插入…</span>
+          {totalCount > 0 && <Badge variant="secondary" className="font-mono">已评分 {totalCount}</Badge>}
+          {batch > 0 && <Badge variant="outline" className="font-mono">批次 {batch}</Badge>}
+        </div>
+      )}
 
-        <TabsContent value="main" className="mt-6 space-y-6">
-          <div>
-            <h2 className="font-serif text-lg font-bold text-foreground mb-4">精选好名</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {top3.map((item, index) => (
-                <NameCard key={`${item.full_name}-${index}`} name={item} />
-              ))}
+      <div>
+        <h2 className="font-serif text-lg font-bold text-foreground mb-4">精选好名</h2>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {top3.map((item, index) => (
+            <NameCard key={`${item.full_name}-${index}`} name={item} />
+          ))}
+        </div>
+      </div>
+
+      {moreNames.length > 0 && (
+        <div>
+          <h3 className="mb-3 font-serif text-base font-semibold text-foreground">更多推荐</h3>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {moreNames.map((item, index) => (
+              <div key={`${item.full_name}-more-${index}`} className="min-w-[200px] max-w-[240px] flex-shrink-0">
+                <NameCard name={item} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="h-px bg-gradient-to-r from-outline-variant to-transparent" />
+
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h3 className="font-serif text-base font-semibold text-foreground">
+            候选名册
+            {!computing && (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                第 8 名起 · 共 {totalCount} 个{poetryOnly ? '（诗词优先）' : ''}
+              </span>
+            )}
+          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={poetryOnly ? 'celestial' : 'outline'}
+              size="sm"
+              disabled={computing || loadingPagination}
+              onClick={togglePoetryOnly}
+              className="gap-1.5"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              {poetryOnly ? '诗词优先' : '全部候选'}
+            </Button>
+            <div className="flex items-center gap-2 border rounded-md p-1 bg-card">
+              <Button
+                variant={viewMode === 'table' ? 'default' : 'ghost'}
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setViewMode('table')}
+              >
+                <List className="h-4 w-4" />
+                表格
+              </Button>
+              <Button
+                variant={viewMode === 'card' ? 'default' : 'ghost'}
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setViewMode('card')}
+              >
+                <Grid3X3 className="h-4 w-4" />
+                卡片
+              </Button>
             </div>
           </div>
-
-          {moreNames.length > 0 && (
-            <div>
-              <h3 className="mb-3 font-serif text-base font-semibold text-foreground">更多推荐</h3>
-              <div className="flex gap-3 overflow-x-auto pb-2">
-                {moreNames.map((item, index) => (
-                  <div key={`${item.full_name}-more-${index}`} className="min-w-[200px] max-w-[240px] flex-shrink-0">
-                    <NameCard name={item} />
-                  </div>
-                ))}
+        </div>
+        {viewMode === 'table' ? (
+          <CandidateTable results={displayCatalogue} />
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {displayCatalogue.map((result) => (
+              <div key={result.full_name}>
+                <NameCard name={result} showWuGeLuck />
+                <div className="px-2 pt-2"><SameNameLookupButton fullName={result.full_name} compact /></div>
               </div>
-            </div>
-          )}
-
-          <div className="h-px bg-gradient-to-r from-outline-variant to-transparent" />
-
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-serif text-base font-semibold text-foreground">候选名册</h3>
-              <div className="flex items-center gap-2 border rounded-md p-1 bg-card">
-                <Button
-                  variant={viewMode === 'table' ? 'default' : 'ghost'}
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => setViewMode('table')}
-                >
-                  <List className="h-4 w-4" />
-                  表格
-                </Button>
-                <Button
-                  variant={viewMode === 'card' ? 'default' : 'ghost'}
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => setViewMode('card')}
-                >
-                  <Grid3X3 className="h-4 w-4" />
-                  卡片
-                </Button>
-              </div>
-            </div>
-            {viewMode === 'table' ? (
-              <CandidateTable results={pagedNames} />
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {pagedNames.map((result) => (
-                  <div key={result.full_name}>
-                    <NameCard name={result} showWuGeLuck />
-                    <div className="px-2 pt-2"><SameNameLookupButton fullName={result.full_name} compact /></div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-6">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage <= 1 || loadingPagination}
-                  onClick={() => loadPage(currentPage - 1)}
-                >
-                  上一页
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                  第 {currentPage} 页 / 共 {totalPages} 页
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={currentPage >= totalPages || loadingPagination}
-                  onClick={() => loadPage(currentPage + 1)}
-                >
-                  下一页
-                </Button>
-              </div>
-            )}
+            ))}
           </div>
-        </TabsContent>
+        )}
 
-        <TabsContent value="explore" forceMount={exploreVisited || undefined} className="mt-6 data-[state=inactive]:hidden">
-          {taskId && exploreVisited && <ExploreSection key={taskId} taskId={taskId} surname={pagedNames[0]?.surname || ''} />}
-        </TabsContent>
-      </Tabs>
+        {!computing && totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2 mt-6">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1 || loadingPagination}
+              onClick={() => loadPage(currentPage - 1, poetryOnly)}
+            >
+              上一页
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              第 {currentPage} 页 / 共 {totalPages} 页
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages || loadingPagination}
+              onClick={() => loadPage(currentPage + 1, poetryOnly)}
+            >
+              下一页
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

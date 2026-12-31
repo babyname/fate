@@ -22,6 +22,9 @@ Exit code 0 = PASS, 1 = at least one FAIL, 2 = usage/environment error.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import os
 import re
 import subprocess
 import sys
@@ -310,11 +313,11 @@ def is_crawler_path(path: str) -> bool:
 
 
 def has_parent_replace(gomod: str) -> bool:
-    """qiming depends on fate through a public interface, not ../fate.
+    """No sibling-directory replace in go.mod.
 
-    A replace pointing at a parent/sibling directory couples the two repos
-    and breaks independent clone/build. Only tagged versions are allowed in a
-    committed go.mod.
+    A replace pointing at a parent/sibling directory couples independent
+    repositories and breaks standalone clone/build. Only tagged versions are
+    allowed in a committed go.mod.
     """
     return bool(re.search(r"(?m)^\s*replace\s+\S+\s*=>\s*\.\./", gomod))
 
@@ -341,11 +344,11 @@ def imports_cgo_sqlite(source: str) -> bool:
 
 
 def check_architecture() -> None:
-    """Structural guard for the CE/EE + data-source separation.
+    """Structural guard for repository and data-flow boundaries.
 
-    Three invariants, all derived from the data-flow direction:
-    data sources produce data; fate consumes it; qiming depends on fate via
-    public interfaces. None of these may be expressed in the CE repo.
+    Invariants derived from the one-way data flow: data sources produce data;
+    this repository only consumes it via //go:embed. No data-production or
+    sibling-directory coupling may be expressed here.
     """
     # Data production scripts were migrated to the datasources repo (2026-11-23).
     # fate only consumes data via //go:embed; no crawler/import tool may live here.
@@ -442,6 +445,481 @@ def check_commits(rng: str | None) -> None:
 
 
 # --------------------------------------------------------------------------
+# v4.y process gate: requirements as sole input, zero legacy reference
+# --------------------------------------------------------------------------
+V4Y_CONCEPT_RE = re.compile(
+    r"(?i)(?:\bEE\b|\bCE/EE\b|qiming|paywall|entitlement|\u4ed8\u8d39|\u6536\u8d39"
+    r"|\u4f1a\u5458|\u6743\u76ca\u95e8\u7981|\u8f6f\u4ef6\u6388\u6743)")
+V4Y_LEGACY_RE = re.compile(
+    r"(?i)(?:internal/|ent/|resources/character\.json|/api/v1/|FilterOption"
+    r"|ExcellentTable|has_poetry|ScienceStroke|KangxiStroke|fate_test\.db)")
+V4Y_TEXT_SUFFIXES = (".md", ".go", ".py", ".sh", ".ts", ".tsx", ".json", ".yml", ".yaml")
+
+
+def has_v4y_concept(text: str) -> bool:
+    return bool(V4Y_CONCEPT_RE.search(text))
+
+
+def has_v4y_legacy_ref(text: str) -> bool:
+    return bool(V4Y_LEGACY_RE.search(text))
+
+
+# I6 release gates: G-08 / G-09 / G-10 and CGO_ENABLED=0 cross-builds.
+V4Y_CORE_LOCK = {
+    "github.com/godcong/chronos/v2": "v2.0.10",
+    "github.com/godcong/yi": "v1.7.0",
+}
+V4Y_BUILD_TARGETS = (
+    ("linux", "amd64"), ("linux", "arm64"),
+    ("darwin", "amd64"), ("darwin", "arm64"),
+    ("windows", "amd64"),
+)
+V4Y_COPY_DIRS = ("asset/", "golden/")
+V4Y_COPY_FILES = (
+    "AGENTS.md", "docs/requirements/V4Y_REQUIREMENTS.md",
+    "docs/design/V4Y_DESIGN.md", "docs/design/V4Y_DEPENDENCY_LAYERS.md",
+    "docs/design/SINGLE_STACK_CONVERGENCE.md",
+    "golden/oracle/cmd/assetctl/main.go", "golden/oracle/cmd/conductctl/main.go",
+    "golden/oracle/cmd/entrycheck/main.go", "golden/oracle/cmd/namebook/main.go",
+    "golden/oracle/cmd/local/main.go",
+)
+V4Y_REGION_ALLOWED = (
+    "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a", "\u4e2d\u56fd\u9999\u6e2f", "\u4e2d\u56fd\u6fb3\u95e8",
+    "Taiwan, China", "Hong Kong, China", "Macao, China",
+)
+V4Y_REGION_BARE = re.compile(
+    r"(?<!\u4e2d\u56fd)(?:\u53f0\u6e7e|\u9999\u6e2f|\u6fb3\u95e8)"
+    r"|(?<!China )\b(?:Taiwan|Hong Kong|Macao)\b", re.I)
+V4Y_EVIDENCE = "tests/acceptance/v4.4.0/evidence/"
+V4Y_REQUIRED_EVIDENCE = (
+    "asset-test.log", "assetctl-gate.json", "kernel-test.log",
+    "conduct-test.log", "conduct-e2e.json",
+    "gateway-test.log", "gateway-e2e.json",
+    "cross-build.json", "golden-verify.json", "golden-drift-control.json",
+    "golden-approve-guard.json", "same-name-links.json",
+    "same-name-links-probe.json", "web-http-e2e.json", "web-fixes.json",
+    "gate-full.log", "gate-self-test.log", "gate-ci.log",
+    "bug-001-close.json",
+    *(f"stage-gates/I{i}.json" for i in range(7)),
+)
+
+
+def has_bare_region(text: str) -> bool:
+    """G-09: bare region mention without the country prefix."""
+    cleaned = text
+    for allowed in V4Y_REGION_ALLOWED:
+        cleaned = cleaned.replace(allowed, "")
+    return bool(V4Y_REGION_BARE.search(cleaned))
+
+
+def core_version_bad(gomod: str, matrix: str) -> list[str]:
+    """G-08: L0-CORE versions are tagged semver and agree with the matrix."""
+    bad: list[str] = []
+    for mod, want in V4Y_CORE_LOCK.items():
+        if not re.search(r"(?m)^\s*" + re.escape(mod) + r"\s+" + re.escape(want) + r"\s*$", gomod):
+            bad.append(f"go.mod:{mod}!={want}")
+        row = next((ln for ln in matrix.splitlines() if ln.startswith("| `" + mod + "`")), "")
+        if want not in row:
+            bad.append(f"matrix:{mod}!={want}")
+    return bad
+
+
+def forbidden_layer_imports(files: list[str]) -> list[str]:
+    """G-08: L2/L3 never import offline data-production packages."""
+    bad: list[str] = []
+    pat = re.compile(r'"github\.com/(?:babyname|godcong)/(?:datasources|excavator)')
+    for f in files:
+        if f.startswith(("golden/oracle/kernel/", "golden/oracle/conduct/")) and pat.search(read(f)):
+            bad.append(f)
+    return bad
+
+
+SINGLE_STACK_ORACLE = "github.com/babyname/fate/v4/golden/oracle/"
+SINGLE_STACK_FORBIDDEN_TOPLEVEL = (
+    "kernel/", "conduct/", "gateway/",
+    "cmd/assetctl/", "cmd/conductctl/", "cmd/entrycheck/",
+    "cmd/local/", "cmd/namebook/", "cmd/goldenctl/",
+    "scripts/astcheck/",
+)
+
+
+def single_stack_violations(files: list[str], base: Path = ROOT) -> list[str]:
+    """Single-stack convergence: one production stack, oracle sealed under golden/."""
+    bad: list[str] = []
+    for f in files:
+        if f.startswith(SINGLE_STACK_FORBIDDEN_TOPLEVEL):
+            bad.append("top-level oracle path: " + f)
+        p = base / f
+        if f.endswith(".go") and not f.startswith("golden/oracle/") and p.is_file():
+            if SINGLE_STACK_ORACLE in p.read_text(encoding="utf-8-sig"):
+                bad.append("production imports oracle: " + f)
+    return bad
+
+
+def evidence_missing(base: str = V4Y_EVIDENCE) -> list[str]:
+    """G-10: every required artifact exists; JSON evidence must be non-empty.
+
+    A successful gate command produces no stdout, and redirecting its own
+    output truncates the log while the gate is running, so logs are checked
+    for presence only while structured JSON evidence must be non-empty and
+    parseable (checked by check_v4y_acceptance).
+    """
+    bad: list[str] = []
+    for name in V4Y_REQUIRED_EVIDENCE:
+        p = ROOT / base / name
+        if not p.is_file() or (name.endswith(".json") and p.stat().st_size == 0):
+            bad.append(name)
+    return bad
+
+
+def release_build_targets(goreleaser: str) -> set[tuple[str, str]]:
+    """Parse GOOS/GOARCH pairs declared by .goreleaser.yml, minus ignores."""
+    goos = set(re.findall(r"(?m)^\s+- (linux|darwin|windows)\s*$", goreleaser))
+    goarch = set(re.findall(r"(?m)^\s+- (amd64|arm64)\s*$", goreleaser))
+    ignore_win_arm64 = bool(re.search(
+        r"(?m)^\s+- goos: windows\s*\n\s+goarch: arm64\s*$", goreleaser))
+    return {(o, a) for o in goos for a in goarch
+            if not (ignore_win_arm64 and o == "windows" and a == "arm64")}
+
+
+def cross_build_failures(targets: tuple[tuple[str, str], ...] = V4Y_BUILD_TARGETS) -> list[str]:
+    """I6: CGO_ENABLED=0 builds succeed for every release target."""
+    bad: list[str] = []
+    for goos, goarch in targets:
+        env = dict(os.environ, CGO_ENABLED="0", GOOS=goos, GOARCH=goarch)
+        proc = subprocess.run(["go", "build", "./..."], cwd=ROOT, env=env,
+                              capture_output=True, text=True)
+        if proc.returncode != 0:
+            bad.append(f"{goos}/{goarch}: rc={proc.returncode} {proc.stderr.strip()[:120]}")
+    return bad
+
+
+def check_v4y_kernel() -> None:
+    """G-01/G-02/G-03/G-05/G-06: kernel purity, golden determinism and bounds."""
+    ast_proc = subprocess.run(["go", "run", "./golden/oracle/astcheck"], cwd=ROOT,
+                              capture_output=True, text=True)
+    record("v4y: kernel and conduct AST purity (G-01/G-02/G-03/G-07)", ast_proc.returncode == 0,
+           ast_proc.stdout.strip()[:300] or ast_proc.stderr.strip()[:300])
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/kernel/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: kernel golden determinism and bounds (G-05/G-06)",
+           test_proc.returncode == 0, test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+
+
+def check_v4y_conduct() -> None:
+    """G-01/G-02/G-05/G-07: conduct purity, bounded browsing and idempotent reads."""
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/conduct/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: conduct bounded browsing and store tests (G-05/G-07)",
+           test_proc.returncode == 0,
+           test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+    e2e = subprocess.run(["go", "run", "./golden/oracle/cmd/conductctl"], cwd=ROOT,
+                         capture_output=True, text=True)
+    passed = False
+    if e2e.returncode == 0:
+        try:
+            payload = json.loads(e2e.stdout)
+            passed = bool(payload.get("passes"))
+        except ValueError:
+            passed = False
+    record("v4y: conduct end-to-end acceptance report (G-05/G-07)",
+           passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
+
+
+def check_v4y_gateway() -> None:
+    """G-07/R-10/R-11: three adapters agree and GET routes stay read-only."""
+    test_proc = subprocess.run(["go", "test", "./golden/oracle/gateway/..."], cwd=ROOT,
+                               capture_output=True, text=True)
+    record("v4y: gateway adapter tests (G-07/R-10/R-11)",
+           test_proc.returncode == 0,
+           test_proc.stdout.strip()[-300:] or test_proc.stderr.strip()[:300])
+    e2e = subprocess.run(["go", "run", "./golden/oracle/cmd/entrycheck"], cwd=ROOT,
+                         capture_output=True, text=True)
+    passed = False
+    if e2e.returncode == 0:
+        try:
+            payload = json.loads(e2e.stdout)
+            passed = bool(payload.get("passes"))
+        except ValueError:
+            passed = False
+    record("v4y: three-entry same-input acceptance (R-10)",
+           passed, e2e.stderr.strip()[:300] or f"rc={e2e.returncode}")
+
+
+STAGE_ORDER = ("I0", "I1", "I2", "I3", "I4", "I5", "I6")
+STAGE_DIR = "tests/acceptance/v4.4.0/evidence/stage-gates"
+
+
+def stage_gate_errors(reports: dict[str, dict], approvals: dict[str, dict],
+                      files: set[str]) -> list[str]:
+    """Pure C-0..C-6 decision: no stage may advance without user confirmation."""
+    errors: list[str] = []
+    for idx, stage in enumerate(STAGE_ORDER):
+        rep = reports.get(stage)
+        if rep is None:
+            continue
+        status = rep.get("status")
+        appr = approvals.get(stage)
+        if status == "confirmed":
+            if not str(rep.get("user_authorization", "")).strip():
+                errors.append(f"{stage}: confirmed stage lacks user authorization quote")
+        elif status == "awaiting_confirmation":
+            if appr:
+                errors.append(f"{stage}: awaiting confirmation but approval exists")
+            nxt = STAGE_ORDER[idx + 1] if idx + 1 < len(STAGE_ORDER) else None
+            if nxt and (nxt in reports or any(f.startswith(f"{STAGE_DIR}/{nxt}.") for f in files)):
+                errors.append(f"{stage}: next stage {nxt} exists without approval")
+        else:
+            errors.append(f"{stage}: invalid status {status!r}")
+        if appr:
+            if appr.get("decision") != "approve":
+                errors.append(f"{stage}: approval decision is not approve")
+            if not str(appr.get("target_report_sha256", "")).strip():
+                errors.append(f"{stage}: approval lacks target_report_sha256")
+    return errors
+
+
+def git_bug_numbers(text: str) -> list[int]:
+    return sorted({int(m.group(1)) for m in re.finditer(r"BUG-(\d{3,})", text)})
+
+
+def check_v4y_stage_gates() -> None:
+    """C-0..C-6 + git-bug: confirmation gates and sole defect authority."""
+    gate_dir = ROOT / STAGE_DIR
+    reports: dict[str, dict] = {}
+    approvals: dict[str, dict] = {}
+    if gate_dir.is_dir():
+        for stage in STAGE_ORDER:
+            rep_path = gate_dir / f"{stage}.json"
+            appr_path = gate_dir / f"{stage}.approval.json"
+            if rep_path.is_file():
+                try:
+                    reports[stage] = json.loads(rep_path.read_text(encoding="utf-8"))
+                except (ValueError, OSError) as exc:
+                    record(f"v4y: stage {stage} report parseable", False, str(exc))
+            if appr_path.is_file():
+                try:
+                    approvals[stage] = json.loads(appr_path.read_text(encoding="utf-8"))
+                except (ValueError, OSError) as exc:
+                    record(f"v4y: stage {stage} approval parseable", False, str(exc))
+    sha_errors: list[str] = []
+    for stage, appr in approvals.items():
+        rep_path = gate_dir / f"{stage}.json"
+        if not rep_path.is_file():
+            sha_errors.append(f"{stage}: approval without stage report")
+            continue
+        want = str(appr.get("target_report_sha256", "")).strip()
+        got = hashlib.sha256(rep_path.read_bytes()).hexdigest()
+        if want != got:
+            sha_errors.append(f"{stage}: approval hash mismatch")
+    errors = stage_gate_errors(reports, approvals, set(tracked() + untracked()))
+    record("v4y: stage confirmation gates (C-0..C-6)", not errors and not sha_errors,
+           "; ".join(errors + sha_errors))
+
+    creator = ROOT / "scripts" / "bug_create.py"
+    creator_src = creator.read_text(encoding="utf-8") if creator.is_file() else ""
+    proc = subprocess.run(["git-bug", "bug"], cwd=ROOT, capture_output=True, text=True)
+    numbers = git_bug_numbers(proc.stdout)
+    contiguous = numbers == list(range(1, len(numbers) + 1))
+    record("git-bug: sole defect authority and contiguous numbering",
+           proc.returncode == 0 and "bugCreate" in creator_src
+           and "read_back_by_title" in creator_src and contiguous,
+           f"rc={proc.returncode}; numbers={numbers}")
+    awaiting = [s for s, r in reports.items() if r.get("status") == "awaiting_confirmation"]
+    if awaiting:
+        open_bugs = [line for line in proc.stdout.splitlines() if "\topen\t" in line]
+        record("git-bug: unconfirmed stages backed by open defect",
+               bool(open_bugs) and bool(numbers),
+               f"awaiting={awaiting}; open_bugs={len(open_bugs)}")
+
+
+def check_v4y_asset() -> None:
+    """G-04: the L1 asset must pass its manifest checksum and fill-rate gate."""
+    if not (ROOT / "asset" / "testdata" / "MANIFEST.json").exists():
+        return
+    proc = subprocess.run(
+        ["go", "run", "./golden/oracle/cmd/assetctl",
+         "-asset", "golden/oracle/testdata/lexicon-golden.json",
+         "-manifest", "golden/oracle/testdata/MANIFEST.json", "-gate"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    record("v4y: L1 asset passes manifest checksum and fill-rate gate",
+           proc.returncode == 0, proc.stderr.strip()[:300] or f"rc={proc.returncode}")
+
+
+def check_v4y_process(files: list[str]) -> None:
+    """Enforce the v4.y process contract on text files.
+
+    1. Public repository holds zero cross-boundary concepts.
+    2. Design documents reference no legacy implementation structure.
+    3. Design documents trace every requirement R-01..R-16.
+    """
+    bad_concept: list[str] = []
+    bad_design: list[str] = []
+    traced: set[str] = set()
+    design_docs: list[str] = []
+    for f in files:
+        if not f.endswith(V4Y_TEXT_SUFFIXES):
+            continue
+        if (f.startswith(".workbuddy/") or f.startswith("resources/static/")
+                or is_evidence_path(f) or f == "scripts/check_repo.py"):
+            continue
+        data = read_bytes(f)
+        if not data or has_bom(data):
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if has_v4y_concept(text):
+            bad_concept.append(f)
+        if f.startswith("docs/design/"):
+            design_docs.append(f)
+            if has_v4y_legacy_ref(text):
+                bad_design.append(f)
+            traced |= {"R-" + m for m in re.findall(r"\bR-(0[1-9]|1[0-6])\b", text)}
+    record("v4y: zero cross-boundary concepts in public repo",
+           not bad_concept, "; ".join(bad_concept[:8]))
+    record("v4y: design has zero legacy-implementation references",
+           not bad_design, "; ".join(bad_design[:8]))
+    if design_docs:
+        missing = sorted(f"R-{i:02d}" for i in range(1, 17) if f"R-{i:02d}" not in traced)
+        record("v4y: design traces all R-01..R-16 requirements",
+               not missing, "; ".join(missing))
+
+
+def check_v4y_dependencies() -> None:
+    """G-08: L0-CORE versions locked, no sibling replace, no data-tool import."""
+    gomod = read("go.mod")
+    bad = core_version_bad(gomod, read("docs/design/V4Y_DEPENDENCY_LAYERS.md"))
+    replace_bad = has_parent_replace(gomod)
+    record("v4y: L0-CORE tagged versions match matrix (G-08)",
+           not bad and not replace_bad, "; ".join(bad) + ("; parent replace" if replace_bad else ""))
+    imports = forbidden_layer_imports(tracked() + untracked())
+    record("v4y: L2/L3 free of data-production imports (G-08)", not imports, "; ".join(imports))
+
+
+def check_v4y_region_wording() -> None:
+    """G-09: v4.y copy and contracts use full national prefixes."""
+    all_files = tracked() + untracked()
+    files = [f for f in all_files
+             if f.startswith(V4Y_COPY_DIRS) and f.endswith(V4Y_TEXT_SUFFIXES)]
+    files += [f for f in V4Y_COPY_FILES if (ROOT / f).is_file()]
+    bad = [f for f in sorted(set(files)) if has_bare_region(read(f))]
+    record("v4y: region wording uses full national prefix (G-09)", not bad, "; ".join(bad))
+
+
+def check_v4y_acceptance() -> None:
+    """G-10: v4.4.0 acceptance evidence is complete and parseable."""
+    missing = evidence_missing()
+    record("v4y: v4.4.0 acceptance evidence complete (G-10)", not missing, "; ".join(missing))
+    bad: list[str] = []
+    for name in V4Y_REQUIRED_EVIDENCE:
+        if not name.endswith(".json"):
+            continue
+        p = ROOT / V4Y_EVIDENCE / name
+        if not p.is_file():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            bad.append(f"{name}: invalid json ({exc})")
+            continue
+        if isinstance(data, dict) and "passes" in data and data["passes"] is not True:
+            bad.append(f"{name}: passes is not true")
+        if name == "cross-build.json" and len(data.get("targets", [])) != len(V4Y_BUILD_TARGETS):
+            bad.append(f"{name}: target count mismatch")
+    record("v4y: acceptance JSON evidence valid (G-10)", not bad, "; ".join(bad))
+
+
+def golden_manifest_bad(base: str = str(ROOT / "golden" / "testdata")) -> list[str]:
+    """Result-fixity gate: every frozen snapshot must match its SHA-256."""
+    p = Path(base) / "GOLDEN.sha256.json"
+    if not p.is_file():
+        return ["GOLDEN.sha256.json"]
+    try:
+        m = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return ["GOLDEN.sha256.json:invalid-json"]
+    bad: list[str] = []
+    for name, want in (m.get("snapshots") or {}).items():
+        target = Path(base) / name
+        if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest() != want:
+            bad.append(name)
+    return bad
+
+
+def check_v4y_golden() -> None:
+    """Result fixity (R-04/R-13/R-16): frozen 1000 results + dependency cases."""
+    proc = subprocess.run(["go", "run", "./golden/oracle/cmd/goldenctl", "-mode", "verify"],
+                          cwd=ROOT, capture_output=True, text=True)
+    ok = False
+    detail = proc.stderr.strip()[:300] or f"rc={proc.returncode}"
+    try:
+        payload = json.loads(proc.stdout)
+        ok = (proc.returncode == 0 and payload.get("passes") is True
+              and payload.get("entries") == 1000
+              and payload.get("repeated_identical") is True
+              and payload.get("authoritative_checks", 0) >= 23
+              and not payload.get("failed_checks") and not payload.get("diffs"))
+        if not ok:
+            detail = "; ".join(payload.get("failed_checks", []) + payload.get("diffs", []))[:300]
+    except ValueError:
+        pass
+    record("v4y: frozen 1000 results and dependency cases (R-04/R-13/R-16)",
+           ok and not golden_manifest_bad(), detail)
+
+
+def same_name_source_urls() -> set[str]:
+    """URLs embedded in the same-name lookup sources (single source of truth)."""
+    src = (read("web/src/lib/same-name.ts") + "\n" +
+           read("web/src/components/naming/SameNameLookup.tsx"))
+    urls = re.findall(r"https://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", src)
+    return {u.rstrip("'\"`,);") for u in urls}
+
+
+def same_name_links_bad(source: set[str], report: dict) -> list[str]:
+    """G-11: every embedded external link must be verified in the probe report."""
+    if report.get("passes") is not True:
+        return ["report passes is not true"]
+    rows = report.get("links") or []
+    reported = {r.get("url") for r in rows if isinstance(r, dict) and r.get("pass") is True
+                and r.get("browser_pass") is True}
+    bad = ["unverified link: " + u for u in sorted(source - reported)]
+    bad += ["stale link in report: " + u for u in sorted(reported - source)]
+    return bad
+
+
+def same_name_link_report_bad() -> list[str]:
+    p = ROOT / V4Y_EVIDENCE / "same-name-links-probe.json"
+    if not p.is_file():
+        return ["missing same-name-links.json"]
+    try:
+        return same_name_links_bad(same_name_source_urls(), json.loads(p.read_text(encoding="utf-8")))
+    except ValueError as exc:
+        return [f"invalid json: {exc}"]
+
+
+def check_v4y_same_name_links() -> None:
+    """G-11: third-party same-name lookup links are live, content-checked and bounded."""
+    bad = same_name_link_report_bad()
+    record("v4y: same-name external links verified (G-11)", not bad, "; ".join(bad))
+
+
+def check_v4y_cross_build() -> None:
+    """I6: release matrix and CGO_ENABLED=0 cross-builds agree."""
+    goreleaser = read(".goreleaser.yml")
+    declared = release_build_targets(goreleaser)
+    want = set(V4Y_BUILD_TARGETS)
+    cgo_off = "CGO_ENABLED=0" in goreleaser
+    record("v4y: release cross-build matrix matches (I6)",
+           cgo_off and declared == want,
+           f"CGO_ENABLED=0={cgo_off}; declared={sorted(declared)}")
+    bad = cross_build_failures()
+    record("v4y: CGO_ENABLED=0 cross-builds pass (I6)", not bad, "; ".join(bad))
+
+
+# --------------------------------------------------------------------------
 # Positive/negative controls -- a detector that cannot fire is a false gate
 # --------------------------------------------------------------------------
 def self_test() -> int:
@@ -493,6 +971,25 @@ def self_test() -> int:
          "resources/character.sqlite3", "resources/character.json"),
         ("evidence dir flagged", is_evidence_path,
          "tests\\acceptance\\v4.3.0\\evidence\\x.body", "tests/acceptance/v4.3.0/report.md"),
+        ("v4y cross-boundary concept", has_v4y_concept,
+         "\u8be5\u529f\u80fd\u9700\u8981\u4ed8\u8d39\u89e3\u9501", "Evaluate(Profile, LexiconView, Specification)"),
+        ("v4y legacy implementation ref", has_v4y_legacy_ref,
+         "see internal/rating/rating.go and /api/v1/", "see docs/requirements/V4Y_REQUIREMENTS.md"),
+        ("G-08 core version mismatch",
+         lambda s: bool(core_version_bad(s, read("docs/design/V4Y_DEPENDENCY_LAYERS.md"))),
+         read("go.mod").replace("github.com/godcong/yi v1.7.0", "github.com/godcong/yi v1.6.0"),
+         read("go.mod")),
+        ("G-09 bare region mention", has_bare_region,
+         "\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1", "\u4e2d\u56fd\u53f0\u6e7e\u5730\u533a\u4eba\u540d\u7edf\u8ba1"),
+        ("I6 release target matrix",
+         lambda s: release_build_targets(s) != set(V4Y_BUILD_TARGETS),
+         read(".goreleaser.yml").replace("      - goos: windows\n        goarch: arm64\n", ""),
+         read(".goreleaser.yml")),
+        ("G-11 unverified same-name link",
+         lambda s: bool(same_name_links_bad(
+             {s},
+             {"passes": True, "links": [{"url": "https://ywtb.mps.gov.cn/", "pass": True, "browser_pass": True}]})),
+         "https://example.invalid/dead-link", "https://ywtb.mps.gov.cn/"),
     ]
     print("== detector self-test (positive control must fire, negative must not) ==")
     for name, fn, positive, negative in cases:  # type: ignore[misc]
@@ -526,6 +1023,111 @@ def self_test() -> int:
         print(f"  {'PASS' if ok else 'FAIL'}  gofmt normalisation control")
         if not ok:
             FAILURES += 1
+
+        # Kernel AST purity control: impure kernel fires, pure kernel does not.
+        ast_main = str(ROOT / "golden" / "oracle" / "astcheck" / "main.go")
+        kdir = t / "golden" / "oracle" / "kernel"
+        kdir.mkdir(parents=True, exist_ok=True)
+        kfile = kdir / "probe.go"
+        kfile.write_text('package kernel\nimport "os"\nvar global = 1\n', encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        kfile.write_text('package kernel\nimport "fmt"\nconst Answer = 1\n', encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  kernel AST purity control")
+        if not ok:
+            FAILURES += 1
+
+        # Conduct purity and read-only browsing control (G-01/G-07).
+        cdir = t / "golden" / "oracle" / "conduct"
+        cdir.mkdir(parents=True, exist_ok=True)
+        cfile = cdir / "probe.go"
+        wfile = cdir / "window.go"
+        cfile.write_text('package conduct\nimport "time"\nvar global = 1\n', encoding="utf-8")
+        wfile.write_text('package conduct\nimport "sync"\nfunc f() { var s struct{ Put func() }; s.Put() }\n', encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        cfile.write_text('package conduct\nimport "fmt"\nconst Answer = 1\n', encoding="utf-8")
+        wfile.write_text('package conduct\nfunc f() {}\n', encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  conduct purity and read-only browsing control")
+        if not ok:
+            FAILURES += 1
+
+        # G-07 GET route control: mutating call fires, read-only response does not.
+        gdir = t / "golden" / "oracle" / "gateway" / "local"
+        gdir.mkdir(parents=True, exist_ok=True)
+        gfile = gdir / "probe.go"
+        gfile.write_text('package local\nimport "net/http"\nfunc h(w http.ResponseWriter) { _ = "GET"; s.Put() }\n',
+                         encoding="utf-8")
+        p_bad = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        gfile.write_text('package local\nimport "net/http"\nfunc h(w http.ResponseWriter) { _ = "GET"; w.WriteHeader(200) }\n',
+                         encoding="utf-8")
+        p_clean = subprocess.run(["go", "run", ast_main], cwd=t, capture_output=True, text=True)
+        ok = p_bad.returncode != 0 and p_clean.returncode == 0
+        print(f"  {'PASS' if ok else 'FAIL'}  GET route read-only control")
+        if not ok:
+            FAILURES += 1
+
+        # G-10 evidence control: complete set is clean, one empty artifact fires.
+        ev = t / "evidence"
+        for name in V4Y_REQUIRED_EVIDENCE:
+            target = ev / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("ok\n", encoding="utf-8")
+        clean = not evidence_missing(str(ev))
+        (ev / "cross-build.json").write_text("", encoding="utf-8")
+        fired = bool(evidence_missing(str(ev)))
+        ok = clean and fired
+        print(f"  {'PASS' if ok else 'FAIL'}  G-10 evidence completeness control")
+        if not ok:
+            FAILURES += 1
+
+        # Result-fixity control: one flipped byte in the frozen snapshot fires.
+        frep = ROOT / "golden" / "testdata"
+        if (frep / "GOLDEN.sha256.json").is_file():
+            import shutil
+            fdir = t / "golden"
+            shutil.copytree(frep, fdir, dirs_exist_ok=True)
+            clean = not golden_manifest_bad(str(fdir))
+            snap = fdir / "candidates-1000.golden.json"
+            raw = bytearray(snap.read_bytes())
+            raw[0] ^= 1
+            snap.write_bytes(bytes(raw))
+            fired = bool(golden_manifest_bad(str(fdir)))
+            ok = clean and fired
+            print(f"  {'PASS' if ok else 'FAIL'}  frozen result drift control")
+            if not ok:
+                FAILURES += 1
+
+        # Single-stack isolation control: oracle import and top-level oracle path fire.
+        probe = t / "main.go"
+        probe.write_text('package main\nimport "fmt"\nfunc main() { fmt.Println("ok") }\n', encoding="utf-8")
+        clean = not single_stack_violations(["main.go"], t)
+        probe.write_text('package main\nimport _ "github.com/babyname/fate/v4/golden/oracle/kernel"\n', encoding="utf-8")
+        fired = bool(single_stack_violations(["main.go"], t)) and bool(single_stack_violations(["kernel/probe.go"], t))
+        ok = clean and fired
+        print(f"  {'PASS' if ok else 'FAIL'}  single-stack oracle isolation control")
+        if not ok:
+            FAILURES += 1
+
+    # C-0..C-6 confirmation gate: skipping confirmation fires, awaiting stops cleanly.
+    skip_errs = stage_gate_errors(
+        {"I5": {"status": "awaiting_confirmation"}},
+        {}, {f"{STAGE_DIR}/I6.json"})
+    clean_errs = stage_gate_errors(
+        {"I5": {"status": "awaiting_confirmation"}}, {}, set())
+    ok = bool(skip_errs) and not clean_errs
+    print(f"  {'PASS' if ok else 'FAIL'}  stage confirmation jump control")
+    if not ok:
+        FAILURES += 1
+
+    # git-bug numbering detector: contiguous fires correctly, gaps are caught.
+    ok = git_bug_numbers("05f3b22\topen\tBUG-001: first\n") == [1] \
+        and git_bug_numbers("x\topen\tBUG-002: orphan\n") == [2]
+    print(f"  {'PASS' if ok else 'FAIL'}  git-bug numbering control")
+    if not ok:
+        FAILURES += 1
 
     print(f"== self-test: {'PASS' if FAILURES == 0 else 'FAIL'} ({FAILURES} failures) ==")
     return 1 if FAILURES else 0
@@ -565,6 +1167,10 @@ def main() -> int:
         check_contracts()
         check_architecture()
         check_versions()
+        check_v4y_process(tracked() + untracked())
+        bad = single_stack_violations(tracked() + untracked())
+        record("single-stack: production code does not import frozen oracle", not bad,
+               "; ".join(bad[:8]))
     else:
         check_pollution(tracked() + untracked(), "tracked+untracked")
         check_evidence_untracked()
@@ -572,7 +1178,22 @@ def main() -> int:
         check_contracts()
         check_architecture()
         check_versions()
+        check_v4y_process(tracked() + untracked())
+        check_v4y_asset()
+        check_v4y_kernel()
+        check_v4y_conduct()
+        check_v4y_gateway()
+        check_v4y_stage_gates()
+        check_v4y_dependencies()
+        check_v4y_region_wording()
+        check_v4y_golden()
+        check_v4y_same_name_links()
+        check_v4y_cross_build()
+        check_v4y_acceptance()
         check_acceptance_assets()
+        bad = single_stack_violations(tracked() + untracked())
+        record("single-stack: production code does not import frozen oracle", not bad,
+               "; ".join(bad[:8]))
         rng = "HEAD~1" if args.ci else "HEAD"
         changed_files = changed(rng)
         check_bom(changed_files, rng)

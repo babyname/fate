@@ -1,0 +1,14 @@
+[
+  {"glyph": "明", "strokes": {"modern": 8, "traditional": 8, "classical": 8}, "element": "火", "readings": ["míng"], "sense": "光明、清晰", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "清", "strokes": {"modern": 11, "traditional": 11, "classical": 12}, "element": "水", "readings": ["qīng"], "sense": "清澈、纯净", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "安", "strokes": {"modern": 6, "traditional": 6, "classical": 6}, "element": "土", "readings": ["ān"], "sense": "平安、安定", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "宁", "strokes": {"modern": 5, "traditional": 14, "classical": 14}, "element": "火", "readings": ["níng"], "sense": "安宁、宁静", "admissible": true, "tier": "common", "variants": ["寧"], "attribution": []},
+  {"glyph": "梓", "strokes": {"modern": 11, "traditional": 11, "classical": 11}, "element": "木", "readings": ["zǐ"], "sense": "梓树，喻人才", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "涵", "strokes": {"modern": 11, "traditional": 11, "classical": 12}, "element": "水", "readings": ["hán"], "sense": "包容、涵养", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "辰", "strokes": {"modern": 7, "traditional": 7, "classical": 7}, "element": "土", "readings": ["chén"], "sense": "星辰、时辰", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "瑶", "strokes": {"modern": 14, "traditional": 15, "classical": 15}, "element": "火", "readings": ["yáo"], "sense": "美玉", "admissible": true, "tier": "common", "variants": ["瑤"], "attribution": []},
+  {"glyph": "林", "strokes": {"modern": 8, "traditional": 8, "classical": 8}, "element": "木", "readings": ["lín"], "sense": "树林、茂盛", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "禾", "strokes": {"modern": 5, "traditional": 5, "classical": 5}, "element": "木", "readings": ["hé"], "sense": "谷物、禾苗", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "夕", "strokes": {"modern": 3, "traditional": 3, "classical": 3}, "element": "金", "readings": ["xī"], "sense": "傍晚", "admissible": true, "tier": "common", "variants": [], "attribution": []},
+  {"glyph": "然", "strokes": {"modern": 12, "traditional": 12, "classical": 13}, "element": "金", "readings": ["rán"], "sense": "如此、自然", "admissible": true, "tier": "common", "variants": [], "attribution": []}
+]

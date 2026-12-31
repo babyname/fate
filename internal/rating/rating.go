@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/babyname/fate/v4/asset"
 	"github.com/babyname/fate/v4/ent"
 	"github.com/babyname/fate/v4/internal/chronosfate"
 	"github.com/babyname/fate/v4/internal/wuge"
@@ -28,17 +29,26 @@ type NameRating struct {
 }
 
 type Rater struct {
-	fateData *chronosfate.FateData
-	l1       int
-	l2       int
+	fateData    *chronosfate.FateData
+	l1          int
+	l2          int
+	zodiacTaboo *asset.ZodiacTable
+}
+
+func embeddedZodiac() *asset.ZodiacTable {
+	table, _, err := asset.EmbeddedZodiac()
+	if err != nil {
+		return nil
+	}
+	return table
 }
 
 func NewRater(fateData *chronosfate.FateData) *Rater {
-	return &Rater{fateData: fateData}
+	return &Rater{fateData: fateData, zodiacTaboo: embeddedZodiac()}
 }
 
 func NewRaterWithStrokes(fateData *chronosfate.FateData, l1, l2 int) *Rater {
-	return &Rater{fateData: fateData, l1: l1, l2: l2}
+	return &Rater{fateData: fateData, l1: l1, l2: l2, zodiacTaboo: embeddedZodiac()}
 }
 
 func (r *Rater) RateName(surname string, c1, c2 *ent.Character) *NameRating {
@@ -61,8 +71,8 @@ func (r *Rater) RateName(surname string, c1, c2 *ent.Character) *NameRating {
 			rating.WuXingScore*wuXingWeight+
 			rating.ShengXiaoScore*shengXiaoWeight+
 			rating.WuGeScore*wuGeWeight+
-			rating.YinYunScore*yinYunWeight)*10,
-	) / 10
+			rating.YinYunScore*yinYunWeight)*100,
+	) / 100
 
 	rating.Grade = scoreToGrade(rating.TotalScore)
 	rating.Interpret = r.generateInterpret(surname, c1, c2, rating)
@@ -71,7 +81,7 @@ func (r *Rater) RateName(surname string, c1, c2 *ent.Character) *NameRating {
 }
 
 func (r *Rater) rateWenHua(rating *NameRating, c1, c2 *ent.Character) {
-	score := 60.0
+	score := 55.0
 	var details []string
 
 	if c1.Regular && c1.Nameable {
@@ -87,27 +97,10 @@ func (r *Rater) rateWenHua(rating *NameRating, c1, c2 *ent.Character) {
 		score += 2
 	}
 
-	if c1.CommonLevel > 0 && c1.CommonLevel <= 2 {
-		score += 3
-		details = append(details, fmt.Sprintf("【%s】常用度高", c1.Char))
-	} else if c1.CommonLevel == 3 {
-		score += 1
-	}
-	if c2.CommonLevel > 0 && c2.CommonLevel <= 2 {
-		score += 3
-		details = append(details, fmt.Sprintf("【%s】常用度高", c2.Char))
-	} else if c2.CommonLevel == 3 {
-		score += 1
-	}
-
-	if c1.Meaning != "" {
-		score += 4
-		details = append(details, fmt.Sprintf("【%s】有明确释义", c1.Char))
-	}
-	if c2.Meaning != "" {
-		score += 4
-		details = append(details, fmt.Sprintf("【%s】有明确释义", c2.Char))
-	}
+	score += commonLevelBonus(c1)
+	score += commonLevelBonus(c2)
+	score += meaningBonus(c1)
+	score += meaningBonus(c2)
 
 	stroke1 := c1.KangxiStroke
 	stroke2 := c2.KangxiStroke
@@ -118,9 +111,12 @@ func (r *Rater) rateWenHua(rating *NameRating, c1, c2 *ent.Character) {
 		score += 2
 	}
 	diff := absInt(stroke1 - stroke2)
-	if diff <= 5 && stroke1 > 0 && stroke2 > 0 {
-		score += 2
-		details = append(details, "笔画搭配匀称")
+	if stroke1 > 0 && stroke2 > 0 && diff <= 8 {
+		balance := math.Max(0, 4.8-0.6*float64(diff))
+		score += balance
+		if diff <= 5 {
+			details = append(details, fmt.Sprintf("笔画差%d，搭配匀称", diff))
+		}
 	}
 
 	if len(c1.Pinyin) > 0 && len(c2.Pinyin) > 0 {
@@ -179,6 +175,7 @@ func (r *Rater) rateWuXing(rating *NameRating, c1, c2 *ent.Character) {
 			score -= 8
 			details = append(details, fmt.Sprintf("【%s】五行属%s，为忌神，减分", c.Char, wx))
 		} else {
+			score += 1
 			details = append(details, fmt.Sprintf("【%s】五行属%s，中性", c.Char, wx))
 		}
 	}
@@ -244,6 +241,19 @@ func (r *Rater) rateShengXiao(rating *NameRating, c1, c2 *ent.Character) {
 		if (isKe(zodiacWuXing, wx2) || isKe(wx2, zodiacWuXing)) && wx2 != "" {
 			score -= 5
 			details = append(details, fmt.Sprintf("【%s】与生肖五行相克", c2.Char))
+		}
+	}
+
+	if r.zodiacTaboo != nil {
+		if rec, ok := r.zodiacTaboo.LookupZodiac(zodiac); ok {
+			f1, t1, covered := r.zodiacTaboo.Hit(rec.Branch, c1.Char)
+			f2, t2, _ := r.zodiacTaboo.Hit(rec.Branch, c2.Char)
+			score += zodiacGlyphDelta(c1.Char, f1, t1, &details)
+			score += zodiacGlyphDelta(c2.Char, f2, t2, &details)
+			if !covered {
+				details = append(details, fmt.Sprintf("生肖%s喜字资料未覆盖，仅按忌字与五行评估", zodiac))
+			}
+			details = append(details, "生肖字表="+r.zodiacTaboo.Version())
 		}
 	}
 
@@ -427,7 +437,7 @@ func (r *Rater) generateInterpret(surname string, c1, c2 *ent.Character, rating 
 		}
 	}
 
-	parts = append(parts, fmt.Sprintf("综合评分%.1f分（%s）", rating.TotalScore, rating.Grade))
+	parts = append(parts, fmt.Sprintf("综合评分%.2f分（%s）", rating.TotalScore, rating.Grade))
 
 	return strings.Join(parts, "")
 }
@@ -521,4 +531,43 @@ func getYunMu(pinyin string) string {
 		return pinyin
 	}
 	return pinyin[len(sm):]
+}
+
+// commonLevelBonus maps the 1-5 common-use levels to a continuous gradient.
+func commonLevelBonus(c *ent.Character) float64 {
+	switch c.CommonLevel {
+	case 1:
+		return 5
+	case 2:
+		return 4
+	case 3:
+		return 2.5
+	case 4:
+		return 1
+	case 5:
+		return 0
+	default:
+		return 0
+	}
+}
+
+// meaningBonus rewards substantive character definitions without a binary jump.
+func meaningBonus(c *ent.Character) float64 {
+	n := len([]rune(strings.TrimSpace(c.Meaning)))
+	if n == 0 {
+		return 0
+	}
+	return math.Min(8, 0.5+0.08*float64(n))
+}
+
+func zodiacGlyphDelta(glyph string, favored, taboo bool, details *[]string) float64 {
+	if taboo {
+		*details = append(*details, fmt.Sprintf("【%s】为生肖忌用字，减分", glyph))
+		return -9
+	}
+	if favored {
+		*details = append(*details, fmt.Sprintf("【%s】为生肖喜用字，加分", glyph))
+		return 9
+	}
+	return 0
 }

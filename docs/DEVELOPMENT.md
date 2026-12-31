@@ -77,15 +77,19 @@
 
 ## 📸 界面预览
 
-> 💡 **提示**：Web 界面运行在 `http://localhost:18080`，启动服务器后即可访问。
+> 💡 **提示**：Web 界面运行在 `http://127.0.0.1:18080`，启动服务器后自动打开。
 
 | 首页 | 命名结果 |
 |------|----------|
-| ![首页](docs/screenshots/home.png) | ![结果](docs/screenshots/results.png) |
+| ![首页](screenshots/home.png) | ![结果](screenshots/results.png) |
 
 | 候选名册（表格） | 候选名册（卡片） |
 |------------------|-------------------|
-| ![表格](docs/screenshots/table.png) | ![卡片](docs/screenshots/cards.png) |
+| ![表格](screenshots/table.png) | ![卡片](screenshots/cards.png) |
+
+| 详情：命理与生肖喜忌 | 详情：评分与周易 |
+|----------------------|------------------|
+| ![命理与生肖](screenshots/detail.png) | ![评分与周易](screenshots/detail-zhouyi.png) |
 
 ---
 
@@ -106,13 +110,12 @@ cd fate
 # 下载依赖
 go mod download
 
-# 初始化数据库（必需）
-go run ./cmd/dbinit
-
-# 启动 Web 服务
+# 启动 Web 服务（首次启动会自动从内嵌字库初始化本地数据库）
 go run ./cmd/server
-# 访问 http://localhost:18080
+# 自动打开 http://127.0.0.1:18080；-no-browser 可关闭自动打开
 ```
+
+> `cmd/dbinit` 仅用于生成发布用的 `fate.db.gz`，日常运行无需手动执行。
 
 ### CLI 命令行
 
@@ -183,15 +186,15 @@ go build -o fate ./cmd/console
 
 ## 🔌 Web API
 
-启动服务器后可用（全部在 `/api/v1` 下，`go run ./cmd/server` 默认监听 `:18080`）：
+启动服务器后可用（全部在 `/api/v1` 下，`go run ./cmd/server` 默认监听 `127.0.0.1:18080`）：
 
 | Method | Endpoint | 说明 |
 |--------|----------|------|
-| `POST` | `/api/v1/generate` | 同步生成，返回 `task_id`、`state`、`total` |
-| `GET` | `/api/v1/status` | 查询任务状态（`?task_id=`） |
-| `GET` | `/api/v1/result` | 精选好名：`top_names`、`top3`、`top10`、`total` |
-| `GET` | `/api/v1/names` | 完整候选名册分页（`?page=`、`?size=`），返回全局排名和候选总数 |
-| `GET` | `/api/v1/explore` | 探索更多（`?count=`，可加 `has_poetry=true`、`wuxing=`） |
+| `POST` | `/api/v1/generate` | 异步创建生成任务，立即返回 `task_id`、`state=computing`；后台用 `GenerateStream` 分批产出 |
+| `GET` | `/api/v1/status` | 查询任务状态（`?task_id=`），返回 `state`、`total`、`batch`、`ready` |
+| `GET` | `/api/v1/result` | 精选好名：`top_names`、`top3`、`top10`、`total`、`state`；计算中返回首批预览 |
+| `GET` | `/api/v1/names` | 候选名册分页（`?page=`、`?size=`、`?start=`、`?has_poetry=true`），`start=7` 跳过精选/更多，默认覆盖全部 9993 个候选 |
+| `GET` | `/api/v1/explore` | 供 SDK/程序调用的稳定随机采样（`?count=`、`?offset=`，可加 `has_poetry=true`、`wuxing=`），来自排名 1001 之后的候选池；Web UI 不再设独立探索页签，筛选统一收敛到 `/api/v1/names` |
 | `GET` | `/api/v1/name_detail` | 名字详细分析（`?char1=`、`?char2=`，可带 `task_id`） |
 | `GET` | `/api/v1/characters` | 汉字查询（`?char=`） |
 | `GET` | `/` | 嵌入式 Web UI；其它非 API 路径回退到 `index.html` |
@@ -213,21 +216,22 @@ curl -X POST http://localhost:18080/api/v1/generate \
   }'
 ```
 
-响应：
+响应（异步，约 0.05s 内返回）：
 
 ```json
-{"state":"done","task_id":"1794682052714840300","total":10000}
+{"state":"computing","task_id":"1794682052714840300","total":0,"batch":0,"cached":false}
 ```
 
-后续请求沿用 `task_id`：
+后续请求沿用 `task_id`，轮询 `/status` 至 `state=done`，期间 `/result` 与 `/names` 返回首批预览供页面渐进插入；单一候选名册覆盖第 8 名起全部 9993 个候选，可通过 `has_poetry=true` 筛选：
 
 ```bash
+curl "http://localhost:18080/api/v1/status?task_id=<task_id>"
 curl "http://localhost:18080/api/v1/result?task_id=<task_id>"
-curl "http://localhost:18080/api/v1/names?task_id=<task_id>&page=1&size=20"
-curl "http://localhost:18080/api/v1/explore?task_id=<task_id>&count=6"
+curl "http://localhost:18080/api/v1/names?task_id=<task_id>&page=1&size=20&start=7"
+curl "http://localhost:18080/api/v1/explore?task_id=<task_id>&count=6&offset=0"
 ```
 
-> 契约要点：`avoid_chars` / `require_chars` 是**逗号分隔字符串**（不是 JSON 数组）；`born` 格式为 `YYYY/MM/DD HH:MM`；`explore` 的 `names` 恒为 JSON 数组，取尽时返回 `[]` 而非 `null`；`generate` 是同步的，`state` 直接为 `done`。
+> 契约要点：`avoid_chars` / `require_chars` 是**逗号分隔字符串**（不是 JSON 数组）；`born` 格式为 `YYYY/MM/DD HH:MM`；`explore` 的 `names` 恒为 JSON 数组，取尽时返回 `[]` 而非 `null`；同一请求指纹在 `computing` 与 `done` 两阶段均复用同一 `task_id`，不同请求可并行计算。
 
 ---
 
@@ -257,7 +261,7 @@ func main() {
 
     engine, err := fate.New(config.DefaultConfig())
     if err != nil {
-        log.Fatalf("init fate (run 'go run ./cmd/dbinit' first): %v", err)
+        log.Fatalf("init fate (ensure a local database is available): %v", err)
     }
 
     // nil Filter 会自动使用 fate.DefaultFilterOption()（有界，与 Web 表单一致）；
@@ -277,7 +281,7 @@ func main() {
         fmt.Printf("%s - %.1f (%s)\n", n.FullName, n.Score, n.Grade)
     }
 
-    // ExcellentTable 支持只读排名与「探索更多」两种读取方式。
+    // ExcellentTable 支持只读排名与带条件分页筛选两种读取方式。
     for _, e := range result.ExcellentTable.TopN(10) {
         fmt.Printf("%s%s - %.1f has_poetry=%v\n", e.Char1, e.Char2, e.Score, e.HasPoetry)
     }
@@ -346,22 +350,23 @@ func main() {
 
 ```
 fate/
-├── cmd/                # 命令行入口
+├── asset/              # 只读资产层（生肖忌字、诗词出处与清单校验）
+├── cmd/                # 生产入口
 │   ├── console/        #   主 CLI
 │   ├── server/         #   Web 服务
 │   └── dbinit/         #   数据库初始化（从 resources/character.json 建库）
 ├── config/             # 配置定义
-├── docs/               # 文档 & 截图
+├── docs/               # 当前契约、截图与 archive/ 历史设计档案
 ├── ent/                # Ent Schema & 生成代码
-├── internal/           # 内部包
+├── golden/             # 冻结结果基线 + oracle/ 只读校验器
+├── internal/           # 唯一生产实现链路
 │   ├── chronosfate/    #   chronos 适配层
 │   ├── http/           #   HTTP API
 │   └── ...
-├── model/              # 数据模型
 ├── resources/          # 嵌入式资源
 │   ├── character.json  #   汉字元数据库
 │   └── static/         #   Web 前端构建产物
-├── scripts/            # 构建脚本
+├── scripts/            # 门禁、验收与脚本集（maintenance/ 为一次性维护工具）
 └── web/                # React 前端源码
     └── src/
         ├── components/ # UI 组件
@@ -445,8 +450,8 @@ go run ./cmd/server
 
 # 构建生产版本
 cd web && bun run build    # 前端构建 → resources/static/
-go build -o fate ./cmd/console    # CLI 工具
-go build -o fate-server ./cmd/server  # 服务器（含嵌入式前端）
+go build -o fate ./cmd/server     # Web 主程序（含嵌入式前端，release 主二进制）
+go build -o fate-cli ./cmd/console  # CLI 工具
 
 # 运行测试
 go test ./...

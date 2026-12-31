@@ -13,13 +13,37 @@ const maxShownNames = 100
 
 // ExcellentEntry represents a named candidate in the excellent table.
 type ExcellentEntry struct {
-	Char1     string  `json:"char1"`
-	Char2     string  `json:"char2"`
-	Score     float64 `json:"score"`
-	Grade     string  `json:"grade"`
-	WuXing1   string  `json:"wu_xing1"`
-	WuXing2   string  `json:"wu_xing2"`
-	HasPoetry bool    `json:"has_poetry"`
+	Char1       string  `json:"char1"`
+	Char2       string  `json:"char2"`
+	Score       float64 `json:"score"`
+	Grade       string  `json:"grade"`
+	WuXing1     string  `json:"wu_xing1"`
+	WuXing2     string  `json:"wu_xing2"`
+	HasPoetry   bool    `json:"has_poetry"`
+	WuGeScore   float64 `json:"wu_ge_score"`
+	WenHuaScore float64 `json:"wen_hua_score"`
+	YinYunScore float64 `json:"yin_yun_score"`
+}
+
+// entryBetter defines the deterministic ordering used for both final ranking
+// and heap replacement. It never depends on traversal order or input order.
+func entryBetter(a, b ExcellentEntry) bool {
+	if a.Score != b.Score {
+		return a.Score > b.Score
+	}
+	if a.WuGeScore != b.WuGeScore {
+		return a.WuGeScore > b.WuGeScore
+	}
+	if a.WenHuaScore != b.WenHuaScore {
+		return a.WenHuaScore > b.WenHuaScore
+	}
+	if a.YinYunScore != b.YinYunScore {
+		return a.YinYunScore > b.YinYunScore
+	}
+	if a.Char1 != b.Char1 {
+		return a.Char1 < b.Char1
+	}
+	return a.Char2 < b.Char2
 }
 
 type excellentMinHeap []ExcellentEntry
@@ -73,7 +97,7 @@ func (t *ExcellentTable) TryPush(entry ExcellentEntry) {
 		return
 	}
 
-	if entry.Score > t.h[0].Score {
+	if entryBetter(entry, t.h[0]) {
 		heap.Pop(&t.h)
 		heap.Push(&t.h, entry)
 	}
@@ -86,8 +110,8 @@ func (t *ExcellentTable) Finalize() {
 
 	t.entries = make([]ExcellentEntry, len(t.h))
 	copy(t.entries, t.h)
-	sort.Slice(t.entries, func(i, j int) bool {
-		return t.entries[i].Score > t.entries[j].Score
+	sort.SliceStable(t.entries, func(i, j int) bool {
+		return entryBetter(t.entries[i], t.entries[j])
 	})
 	t.h = nil
 	t.seen = nil
@@ -114,8 +138,8 @@ func (t *ExcellentTable) SortedPreview(n int) []ExcellentEntry {
 	// Copy all heap entries and sort descending.
 	all := make([]ExcellentEntry, len(t.h))
 	copy(all, t.h)
-	sort.Slice(all, func(i, j int) bool {
-		return all[i].Score > all[j].Score
+	sort.SliceStable(all, func(i, j int) bool {
+		return entryBetter(all[i], all[j])
 	})
 
 	if n > len(all) {
@@ -195,6 +219,26 @@ func (t *ExcellentTable) AllEntries() []ExcellentEntry {
 	return t.entries
 }
 
+// FilteredPage applies filter to entries after skipping the first `skip` ranked
+// entries, and returns the requested page plus the total number of matches.
+func (t *ExcellentTable) FilteredPage(skip, pageOffset, limit int, filter func(ExcellentEntry) bool) ([]ExcellentEntry, int) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	base := min(max(skip, 0), len(t.entries))
+	matched := make([]ExcellentEntry, 0, len(t.entries)-base)
+	for _, e := range t.entries[base:] {
+		if filter == nil || filter(e) {
+			matched = append(matched, e)
+		}
+	}
+	total := len(matched)
+	if pageOffset < 0 || pageOffset >= total || limit <= 0 {
+		return nil, total
+	}
+	end := min(pageOffset+limit, total)
+	return matched[pageOffset:end], total
+}
+
 // Len returns the total number of finalized entries.
 func (t *ExcellentTable) Len() int {
 	t.mu.RLock()
@@ -208,4 +252,3 @@ func (t *ExcellentTable) ShownCount() int {
 	defer t.mu.RUnlock()
 	return len(t.shown)
 }
-
